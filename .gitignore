@@ -1,7 +1,10 @@
 node_modules/
 dist/
-dist-render/
+dist-production/
 .env
+.env.*
+!.env.example
+/local_docs/
 .DS_Store
 firebase-debug*.log
 .firebase/

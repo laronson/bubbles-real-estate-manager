@@ -16,11 +16,11 @@ import '@ui-sdk/core/web.css'
 import './styles.css'
 
 const newAttribute = Symbol('new attribute')
-const renderBuild = import.meta.env.MODE === 'render'
-const FirebaseAccess = renderBuild ? lazy(() => import('./firebase.jsx')) : null
+const productionBuild = import.meta.env.MODE === 'production'
+const FirebaseAccess = productionBuild ? lazy(() => import('./firebase.jsx')) : null
 
 async function request(path, options) {
-  if (renderBuild) {
+  if (productionBuild) {
     const { inventoryAuthorization } = await import('./firebase.jsx')
     const headers = new Headers(options?.headers)
     headers.set('Authorization', await inventoryAuthorization())
@@ -491,7 +491,7 @@ createRoot(document.getElementById('root')).render(
       </div>
     </header>
     <main className="shell">
-      {renderBuild ? (
+      {productionBuild ? (
         <Suspense fallback={<LoadingStatus>Loading sign-in…</LoadingStatus>}>
           <FirebaseAccess>{page}</FirebaseAccess>
         </Suspense>

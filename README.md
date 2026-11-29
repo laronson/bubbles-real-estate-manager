@@ -5,28 +5,15 @@ A React website with an Express backend for the `real_estate_management` databas
 ## Run locally
 
 1. Install Node.js 22 or newer and run `npm ci`.
-2. Copy `.env.example` to `.env`. Set `MONGODB_URI` to the Cluster0 connection string using an Atlas database user with read access to `real_estate_management` and update access for the collections you want to edit. Your machine must be permitted by the cluster's network access settings.
+2. Copy `.env.example` to `.env.development`. Fill in `MONGODB_URI` for your test cluster and set `MONGODB_DATABASE` to your test database name, which must end in `_test`. Use a database user with read access and any update access you need on the test database. Your machine must be permitted by the cluster's network access settings.
 3. Run `npm run build`, then `npm start`.
 4. Open <http://127.0.0.1:3000>. For frontend development, keep the backend running and run `npm run dev` in a second terminal.
 
 The server listens on loopback. A record link such as `/record?collection=inspections&id=inspection-123` works directly on the same app instance. Sharing links across machines requires a shared host with authenticated access to the inventory.
 
-## Run the site and API together on Render
+## Production build
 
-Create one Node Web Service on the Free plan. Express serves the React app and `/api` under the same domain. Use the existing `bubbles-real-estate-manager` Firebase project for Google sign-in.
-
-| Setting | Value |
-| --- | --- |
-| Build command | `npm ci && npm run build:render` |
-| Start command | `node server/render.js` |
-| Health check path | `/healthz` |
-
-Add these environment variables in Render:
-
-- `MONGODB_URI` holds the Atlas connection string.
-- `VITE_FIREBASE_PROJECT_ID` and `VITE_FIREBASE_API_KEY` come from the Firebase web app configuration in Project settings. These two values are public web configuration.
-
-In Firebase Authentication, add the Render hostname and any custom frontend hostname under **Settings → Authorized domains**. In Atlas Network Access, add the outbound IP ranges shown under **Connect → Outbound** for the Render service. Verify that a signed-out `/api/access` request returns HTTP 401, then sign in with Google and run a search.
+Build the frontend with `npm run build:production` and start Express with `node server/production.js`. Supply the deployment's MongoDB and Firebase settings through its environment. Express serves the frontend and API together, and `/healthz` returns HTTP 204 when the server is running.
 
 ## Inventory access
 

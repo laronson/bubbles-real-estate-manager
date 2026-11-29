@@ -3,6 +3,7 @@
 ## Where to start
 
 - Read [README.md](README.md) for local setup and the app’s search behavior.
+- If `local_docs/` exists, consult relevant files there for checkout-specific runbooks and notes. Keep private operational details in that ignored directory and credentials in the local environment files.
 - [src/main.jsx](src/main.jsx) renders the React search and record pages. [src/styles.css](src/styles.css) contains their styles.
 - [server/app.js](server/app.js) exports `createApp(db)` and defines the Express API, including property search, related records, and record editing.
 - [server/index.js](server/index.js) connects to MongoDB and starts the HTTP server. [vite.config.js](vite.config.js) configures the development proxy for `/api`.
