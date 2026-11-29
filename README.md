@@ -9,11 +9,11 @@ A React website with an Express backend for the `real_estate_management` databas
 3. Run `npm run build`, then `npm start`.
 4. Open <http://127.0.0.1:3000>. For frontend development, keep the backend running and run `npm run dev` in a second terminal.
 
-The server listens on loopback. A record link such as `/record?collection=inspections&id=inspection-123` works directly on the same app instance. Sharing links across machines requires a shared host with authenticated access to the inventory.
+The server defaults to `NODE_ENV=development`. Development and test modes read `.env.development` and listen on loopback. A record link such as `/record?collection=inspections&id=inspection-123` works directly on the same app instance. Sharing links across machines requires a shared host with authenticated access to the inventory.
 
 ## Production build
 
-Build the frontend with `npm run build:production` and start Express with `node server/production.js`. Supply the deployment's MongoDB and Firebase settings through its environment. Express serves the frontend and API together, and `/healthz` returns HTTP 204 when the server is running.
+Build the frontend with `npm run build:production` using the deployment's Firebase web settings. Start the same server entry point with `NODE_ENV=production node server/index.js`. Supply `MONGODB_URI`, `MONGODB_DATABASE`, `VITE_FIREBASE_PROJECT_ID`, and `VITE_FIREBASE_API_KEY` through the runtime environment. If those settings are in a private env file, pass `--env-file` to Node before `server/index.js`. Express serves the production frontend and authenticated API together, and `/healthz` returns HTTP 204 when the server is running.
 
 ## Inventory access
 
