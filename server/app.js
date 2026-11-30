@@ -1,28 +1,14 @@
 import express from 'express'
 import { BSON, Double, Int32, ObjectId } from 'mongodb'
 import { fileURLToPath } from 'node:url'
+import {
+  buildingCollection, endpointKey, findRelationships, idKey, idsByCollection, inventoryTimeZone, oppositeEndpoints,
+  propertyOptions, propertyRelationships, recordIdentity, relationshipCollection, serialize, unitCollection,
+} from './inventory.js'
+import { createReceiptsRouter, receiptCollection } from './receipts.js'
 
 const dist = fileURLToPath(new URL('../dist/', import.meta.url))
 const { EJSON } = BSON
-const buildingCollection = 'buildings'
-const unitCollection = 'units'
-const relationshipCollection = 'relationships'
-const propertyRelationships = {
-  buildingUnit: 'building_unit',
-  buildingRecord: 'property_building',
-  unitRecord: 'property_unit',
-}
-const inventoryTimeZone = 'America/New_York'
-const easternDate = new Intl.DateTimeFormat('en-US', {
-  timeZone: inventoryTimeZone,
-  month: 'short',
-  day: 'numeric',
-  year: 'numeric',
-  hour: 'numeric',
-  minute: '2-digit',
-  second: '2-digit',
-  timeZoneName: 'short',
-})
 const easternOffset = new Intl.DateTimeFormat('en-US', {
   timeZone: inventoryTimeZone,
   timeZoneName: 'longOffset',
@@ -63,15 +49,6 @@ function replaceCalendarDate(previous, text) {
   return new Date(offsetAt(earlier) === before || before < after ? earlier : wallTime - after)
 }
 
-function formatDates(value) {
-  if (value instanceof Date) return easternDate.format(value)
-  if (Array.isArray(value)) return value.map(formatDates)
-  if (value && Object.getPrototypeOf(value) === Object.prototype) {
-    return Object.fromEntries(Object.entries(value).map(([key, field]) => [key, formatDates(field)]))
-  }
-  return value
-}
-
 const identifierNames = [
   /(?:^|[_-])(?:ids?|uuids?|guids?)(?:$|[_-])/i,
   /(?:Id|Uuid|Guid|ID|UUID|GUID)[sS]?(?:$|[A-Z])/,
@@ -88,10 +65,6 @@ function isIdentifierValue(value) {
 
 function canEditField(name, value) {
   return name !== '' && name !== 'references' && !/^\$|[.\0]/.test(name) && !isIdentifier(name) && !isIdentifierValue(value)
-}
-
-function serialize(value) {
-  return EJSON.serialize(formatDates(value), { relaxed: false })
 }
 
 function editText(value) {
@@ -134,39 +107,6 @@ function containsChangedIdentifier(previous, next) {
   })
 }
 
-function endpointKey({ collection, id }) {
-  return EJSON.stringify([collection, id], { relaxed: false })
-}
-
-function idsByCollection(endpoints) {
-  const groups = new Map()
-  for (const endpoint of endpoints) {
-    if (!endpoint || typeof endpoint.collection !== 'string' || !Object.hasOwn(endpoint, 'id')) continue
-    const ids = groups.get(endpoint.collection) ?? new Map()
-    ids.set(endpointKey(endpoint), endpoint.id)
-    groups.set(endpoint.collection, ids)
-  }
-  return groups
-}
-
-function oppositeEndpoints(links, endpoints) {
-  const keys = new Set(endpoints.map(endpointKey))
-  return links.flatMap(({ endpointA, endpointB }) => {
-    if (!endpointA || !endpointB) return []
-    return [
-      ...(keys.has(endpointKey(endpointA)) ? [endpointB] : []),
-      ...(keys.has(endpointKey(endpointB)) ? [endpointA] : []),
-    ]
-  }).filter(endpoint => !keys.has(endpointKey(endpoint)))
-}
-
-function recordIdentity(_id) {
-  return {
-    id: String(_id),
-    ...(typeof _id === 'string' ? {} : { bsonId: EJSON.stringify(_id, { relaxed: false }) }),
-  }
-}
-
 export function createApp(db, { authorize, staticDirectory = dist } = {}) {
   const app = express()
   app.disable('x-powered-by')
@@ -186,20 +126,8 @@ export function createApp(db, { authorize, staticDirectory = dist } = {}) {
       .sort()
   }
 
-  async function findRelationships(endpoints, type) {
-    const groups = idsByCollection(endpoints)
-    if (!groups.size) return []
-    const filters = [...groups].flatMap(([collection, ids]) => ['endpointA', 'endpointB'].map(field => ({
-      [`${field}.collection`]: collection,
-      [`${field}.id`]: { $in: [...ids.values()] },
-    })))
-    return db.collection(relationshipCollection)
-      .find({ ...(type && { type }), $or: filters }, { projection: { endpointA: 1, endpointB: 1 }, promoteValues: false })
-      .toArray()
-  }
-
   async function linkedTo(endpoints, type) {
-    return oppositeEndpoints(await findRelationships(endpoints, type), endpoints)
+    return oppositeEndpoints(await findRelationships(db, endpoints, type), endpoints)
   }
 
   async function groupRecords(collections, filterFor) {
@@ -230,40 +158,41 @@ export function createApp(db, { authorize, staticDirectory = dist } = {}) {
   })
 
   app.get('/api/buildings', async (_req, res) => {
-    const buildings = await db.collection(buildingCollection)
-      .find({}, { projection: { name: 1, address: 1 } })
-      .sort({ name: 1, address: 1, _id: 1 })
-      .toArray()
-    const endpoints = buildings.map(({ _id }) => ({ collection: buildingCollection, id: _id }))
-    const links = await findRelationships(endpoints, propertyRelationships.buildingUnit)
-    const unitIds = idsByCollection(oppositeEndpoints(links, endpoints)).get(unitCollection)
-    const units = unitIds?.size ? await db.collection(unitCollection)
-      .find({ _id: { $in: [...unitIds.values()] } }, { projection: { label: 1 } })
-      .sort({ label: 1, _id: 1 })
-      .toArray() : []
-    res.json(buildings.map((building, index) => {
-      const linked = idsByCollection(oppositeEndpoints(links, [endpoints[index]])).get(unitCollection)
-      return { ...building, units: units.filter(({ _id }) => linked?.has(endpointKey({ collection: unitCollection, id: _id })))
-        .map(({ _id, label }) => ({ id: _id, label })) }
-    }))
+    res.json((await propertyOptions(db)).map(({ units, ...building }) => ({
+      ...building,
+      ...(typeof building._id === 'string' ? {} : { bsonId: idKey(building._id) }),
+      units: units.map(({ _id, label }) => ({
+        id: _id, label, ...(typeof _id === 'string' ? {} : { bsonId: idKey(_id) }),
+      })),
+    })))
   })
 
   app.get('/api/search', async (req, res) => {
-    const { buildingId, unitId = '' } = req.query
-    if (typeof buildingId !== 'string' || !buildingId || typeof unitId !== 'string') {
+    const { buildingId, unitId = '', buildingBsonId, unitBsonId } = req.query
+    if (typeof buildingId !== 'string' || !buildingId || typeof unitId !== 'string' ||
+        (buildingBsonId !== undefined && typeof buildingBsonId !== 'string') ||
+        (unitBsonId !== undefined && typeof unitBsonId !== 'string')) {
       return res.status(400).json({ error: 'Select a valid building and unit.' })
     }
 
-    const building = { collection: buildingCollection, id: buildingId }
+    let buildingKey = buildingId
+    let unitKey = unitId
+    try {
+      if (buildingBsonId !== undefined) buildingKey = EJSON.parse(buildingBsonId, { relaxed: false })
+      if (unitBsonId !== undefined) unitKey = EJSON.parse(unitBsonId, { relaxed: false })
+    } catch {
+      return res.status(400).json({ error: 'Select a valid building and unit.' })
+    }
+    const building = { collection: buildingCollection, id: buildingKey }
     const [buildingRecord, linkedUnits, collections] = await Promise.all([
-      db.collection(buildingCollection).findOne({ _id: buildingId }, { projection: { _id: 1 } }),
+      db.collection(buildingCollection).findOne({ _id: { $eq: buildingKey } }, { projection: { _id: 1 } }),
       linkedTo([building], propertyRelationships.buildingUnit),
       inventoryCollections(),
     ])
     const units = linkedUnits.filter(endpoint => endpoint.collection === unitCollection)
-    const selectedUnit = unitId ? units.find(endpoint => endpoint.id === unitId) : undefined
+    const selectedUnit = unitId ? units.find(endpoint => idKey(endpoint.id) === idKey(unitKey)) : undefined
     const unitRecord = selectedUnit && await db.collection(unitCollection)
-      .findOne({ _id: unitId }, { projection: { _id: 1 } })
+      .findOne({ _id: { $eq: unitKey } }, { projection: { _id: 1 } })
     if (!buildingRecord || (unitId && !unitRecord)) {
       return res.status(404).json({ error: 'The selected building or unit was not found.' })
     }
@@ -284,6 +213,8 @@ export function createApp(db, { authorize, staticDirectory = dist } = {}) {
       _id: { $in: [...groups.get(collection).values()] },
     })))
   })
+
+  app.use('/api/receipts', createReceiptsRouter(db))
 
   async function loadRecord(req, res, next) {
     const { collection, id, bsonId } = req.query
@@ -316,7 +247,8 @@ export function createApp(db, { authorize, staticDirectory = dist } = {}) {
   }
 
   app.get('/api/record', loadRecord, (req, res) => {
-    const { record } = res.locals
+    const record = { ...res.locals.record }
+    if (req.query.collection === receiptCollection) delete record.assignmentVersion
     const data = serialize(record)
     if (req.query.edit !== '1') return res.json(data)
     const editableEntries = Object.entries(record).filter(([name, value]) => canEditField(name, value))
@@ -365,7 +297,8 @@ export function createApp(db, { authorize, staticDirectory = dist } = {}) {
     }
     const name = adding ? requestedName.trim() : requestedName
     const exists = Object.hasOwn(record, name)
-    if (!canEditField(name, record[name]) || (!adding && !exists)) {
+    if (!canEditField(name, record[name]) || (!adding && !exists) ||
+        (req.query.collection === receiptCollection && name === 'assignmentVersion')) {
       const error = adding
         ? 'Enter a name without periods, a leading dollar sign, or a reserved identifier name.'
         : 'This attribute cannot be edited.'
@@ -409,7 +342,7 @@ export function createApp(db, { authorize, staticDirectory = dist } = {}) {
 
   app.use('/api', (_req, res) => res.status(404).json({ error: 'Endpoint not found.' }))
   app.use(express.static(staticDirectory))
-  app.get(['/record', '/contacts'], (_req, res) => res.sendFile('index.html', { root: staticDirectory }))
+  app.get(['/record', '/contacts', '/receipts'], (_req, res) => res.sendFile('index.html', { root: staticDirectory }))
 
   app.use((error, req, res, _next) => {
     if (error.type === 'entity.parse.failed') return res.status(400).json({ error: 'The edit request is invalid.' })
@@ -421,6 +354,7 @@ export function createApp(db, { authorize, staticDirectory = dist } = {}) {
       return res.status(400).json({ error: 'This value does not meet the collection’s validation rules.' })
     }
     console.error(error.name)
+    if (req.path === '/api/receipts/assignments') return res.status(500).json({ error: 'Could not save receipt assignments.' })
     res.status(500).json({ error: req.method === 'PATCH' ? 'Could not save the edited value.' : 'Could not load inventory data.' })
   })
 

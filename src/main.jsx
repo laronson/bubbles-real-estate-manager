@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useLayoutEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { Button } from '@ui-sdk/react/button'
 import { DatePicker, DatePickerContent, DatePickerInput, DatePickerTrigger } from '@ui-sdk/react/date-picker'
@@ -8,43 +8,17 @@ import { Input } from '@ui-sdk/react/input'
 import {
   ScrollArea, ScrollAreaContent, ScrollAreaScrollbar, ScrollAreaThumb, ScrollAreaViewport,
 } from '@ui-sdk/react/scroll-area'
-import { Select, SelectContent, SelectTrigger, SelectValue } from '@ui-sdk/react/select'
 import { Textarea } from '@ui-sdk/react/textarea'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@ui-sdk/react/tooltip'
+import { productionBuild, request, useResource } from './api.js'
+import { buildingLabel, PropertySelect, recordHref } from './inventory-ui.jsx'
 import { LoadingStatus } from './loading-status.jsx'
 import '@ui-sdk/core/web.css'
 import './styles.css'
+import { ReceiptsPage } from './receipts.jsx'
 
 const newAttribute = Symbol('new attribute')
-const productionBuild = import.meta.env.MODE === 'production'
 const FirebaseAccess = productionBuild ? lazy(() => import('./firebase.jsx')) : null
-
-async function request(path, options) {
-  if (productionBuild) {
-    const { inventoryAuthorization } = await import('./firebase.jsx')
-    const headers = new Headers(options?.headers)
-    headers.set('Authorization', await inventoryAuthorization())
-    options = { ...options, headers }
-  }
-  const response = await fetch(path, options)
-  const data = await response.json()
-  if (!response.ok) throw new Error(data.error)
-  return data
-}
-
-function useResource(path) {
-  const [resource, setResource] = useState({ loading: true })
-  useEffect(() => {
-    const controller = new AbortController()
-    request(path, { signal: controller.signal })
-      .then(data => setResource({ data }))
-      .catch(error => {
-        if (!controller.signal.aborted) setResource({ error: error.message })
-      })
-    return () => controller.abort()
-  }, [path])
-  return resource
-}
 
 function Mark() {
   return (
@@ -92,12 +66,6 @@ function ScrollableRows({ as: List, label, className = '', visibleRowLimit = 5, 
   )
 }
 
-function recordHref(collection, item) {
-  const query = new URLSearchParams({ collection, id: item.id })
-  if (item.bsonId) query.set('bsonId', item.bsonId)
-  return `/record?${query}`
-}
-
 function CollectionLists({ groups }) {
   return (
     <div className="collections">
@@ -117,36 +85,24 @@ function CollectionLists({ groups }) {
   )
 }
 
-function PropertySelect({ label, optional, ...props }) {
-  return (
-    <Field className="property-select">
-      <FieldLabel>{label}{optional && <small>Optional</small>}</FieldLabel>
-      <Select {...props}>
-        <SelectTrigger>
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent className="property-options" align="start" sideOffset={4} />
-      </Select>
-    </Field>
-  )
-}
-
 function SearchPage() {
   const buildings = useResource('/api/buildings')
   const [selectedBuildingId, setSelectedBuildingId] = useState(null)
   const [unitId, setUnitId] = useState('')
   const [results, setResults] = useState(null)
-  const onlyBuildingId = buildings.data?.length === 1 ? buildings.data[0]._id : ''
-  const building = buildings.data?.find(item => item._id === (selectedBuildingId ?? onlyBuildingId))
-  const buildingId = building?._id ?? ''
-  const unit = building?.units?.find(item => item.id === unitId)
+  const buildingKey = item => item.bsonId ?? JSON.stringify(item._id)
+  const unitKey = item => item.bsonId ?? JSON.stringify(item.id)
+  const onlyBuildingId = buildings.data?.length === 1 ? buildingKey(buildings.data[0]) : ''
+  const building = buildings.data?.find(item => buildingKey(item) === (selectedBuildingId ?? onlyBuildingId))
+  const buildingId = building ? buildingKey(building) : ''
+  const unit = building?.units?.find(item => unitKey(item) === unitId)
   const scope = unit ? `${building.name || building.address} · ${unit.label}` : building?.name || building?.address
   const buildingOptions = (buildings.data ?? []).map(item => ({
-    value: item._id,
-    label: item.name && item.address ? `${item.name} · ${item.address}` : item.name || item.address,
+    value: buildingKey(item),
+    label: buildingLabel(item, String(item._id)),
   }))
   const unitOptions = [{ value: '', label: 'Whole building' }, ...(building?.units ?? []).map(item => ({
-    value: item.id,
+    value: unitKey(item),
     label: item.label,
   }))]
 
@@ -155,8 +111,12 @@ function SearchPage() {
     if (!buildingId || results?.loading) return
     setResults({ loading: true })
     try {
-      const query = new URLSearchParams({ buildingId })
-      if (unitId) query.set('unitId', unitId)
+      const query = new URLSearchParams({ buildingId: String(building._id) })
+      if (building.bsonId) query.set('buildingBsonId', building.bsonId)
+      if (unit) {
+        query.set('unitId', String(unit.id))
+        if (unit.bsonId) query.set('unitBsonId', unit.bsonId)
+      }
       setResults({ groups: await request(`/api/search?${query}`) })
     } catch (error) {
       setResults({ error: error.message })
@@ -424,8 +384,8 @@ function ContactsPage() {
       {contacts && (
         <>
           <p role="status">{matchingContacts.length} {matchingContacts.length === 1 ? 'contact' : 'contacts'}</p>
-          <div className="panel contact-table-scroll" role="region" aria-label="Contacts table" tabIndex={0}>
-            <table className="contact-table">
+          <div className="panel inventory-table-scroll" role="region" aria-label="Contacts table" tabIndex={0}>
+            <table className="inventory-table">
               <caption className="visually-hidden">Contacts matching name and role filters</caption>
               <thead><tr><th scope="col">Name</th><th scope="col">Role</th><th scope="col">Organization</th><th scope="col">Email</th><th scope="col">Phone</th></tr></thead>
               <tbody>
@@ -459,7 +419,8 @@ function ContactsPage() {
 }
 
 const pathname = window.location.pathname.replace(/\/$/, '') || '/'
-const page = pathname === '/contacts' ? <ContactsPage /> : pathname === '/record' ? <RecordPage /> : <SearchPage />
+const pages = { '/': <SearchPage />, '/contacts': <ContactsPage />, '/receipts': <ReceiptsPage />, '/record': <RecordPage /> }
+const page = pages[pathname] ?? pages['/']
 
 function Navigation() {
   return (
@@ -476,6 +437,7 @@ function Navigation() {
         <nav aria-label="Main navigation">
           <a href="/" aria-current={pathname === '/' ? 'page' : undefined}>Building search</a>
           <a href="/contacts" aria-current={pathname === '/contacts' ? 'page' : undefined}>Contacts</a>
+          <a href="/receipts" aria-current={pathname === '/receipts' ? 'page' : undefined}>Receipts</a>
         </nav>
       </DrawerContent>
     </Drawer>

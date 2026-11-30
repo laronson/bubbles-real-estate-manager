@@ -251,12 +251,12 @@ pre { margin: 0; white-space: pre-wrap; font-size: 0.9375rem; }
 .nav-drawer nav a:hover { text-decoration: underline; }
 .nav-drawer nav a[aria-current] { background: var(--ui-muted); font-weight: 650; }
 .contact-filters { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; padding: 1rem; }
-.contact-table-scroll { overflow-x: auto; }
-.contact-table { width: 100%; border-collapse: collapse; text-align: left; }
-.contact-table th, .contact-table td { padding: 0.85rem 1rem; vertical-align: top; }
-.contact-table thead { background: var(--ui-muted); }
-.contact-table tr + tr, .contact-table tbody { border-top: 1px solid var(--line); }
-.contact-table td { overflow-wrap: anywhere; min-width: 9rem; }
+.inventory-table-scroll { overflow-x: auto; }
+.inventory-table { width: 100%; border-collapse: collapse; text-align: left; }
+.inventory-table th, .inventory-table td { padding: 0.85rem 1rem; vertical-align: top; }
+.inventory-table thead { background: var(--ui-muted); }
+.inventory-table tr + tr, .inventory-table tbody { border-top: 1px solid var(--line); }
+.inventory-table td { overflow-wrap: anywhere; min-width: 9rem; }
 .contact-name { font-weight: 650; }
 @media (max-width: 600px) {
   .contact-filters { grid-template-columns: 1fr; }
