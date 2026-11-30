@@ -1,0 +1,44 @@
+.receipt-toolbar {
+  position: sticky;
+  z-index: 1;
+  top: 0;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem;
+  padding-block: 0.65rem;
+  background: #f3f6f4;
+}
+.receipt-toolbar p { color: var(--muted); }
+.receipt-actions { display: flex; gap: 0.5rem; }
+.receipt-actions button { min-width: 5rem; }
+.receipt-actions .receipt-cancel:not([data-disabled]) {
+  color: var(--accent-dark);
+  background: white;
+  border-color: var(--ui-input);
+}
+.receipt-actions .receipt-cancel:hover:not([data-disabled]) { background: var(--ui-muted); }
+.receipt-toolbar + .error { margin-block: 0 0.75rem; }
+.receipt-table th, .receipt-table td { vertical-align: middle; }
+.receipt-table th[scope="row"] { min-width: 13rem; }
+.receipt-table td { min-width: 0; }
+.receipt-table td:nth-child(2), .receipt-table td:nth-child(3) { white-space: nowrap; }
+.receipt-table td:nth-child(3) { font-variant-numeric: tabular-nums; }
+.receipt-table td:nth-child(5) { min-width: 14rem; }
+.receipt-table td:nth-child(6) { min-width: 11rem; }
+.receipt-table .property-select [data-slot="select-trigger"] { font-size: 0.9375rem; }
+.receipt-edited { background: #f1f8f4; }
+.receipt-review { display: block; margin-top: 0.3rem; color: var(--muted); font-weight: 400; }
+.receipt-mobile-details { display: none; }
+@media (max-width: 750px) {
+  .receipt-table { table-layout: fixed; }
+  .receipt-table th, .receipt-table td { padding: 0.65rem 0.4rem; overflow-wrap: anywhere; }
+  .receipt-table th:nth-child(1) { width: 28%; }
+  .receipt-table th:nth-child(5) { width: 31%; }
+  .receipt-table th:nth-child(6) { width: 28%; }
+  .receipt-table th:nth-child(7) { width: 13%; }
+  .receipt-table :is(th, td):is(:nth-child(2), :nth-child(3), :nth-child(4)):not([colspan]) { display: none; }
+  .receipt-table .property-select [data-slot="select-trigger"] { padding-inline: 0.4rem; gap: 0.25rem; font-size: 0.875rem; }
+  .receipt-mobile-details { display: grid; margin-top: 0.3rem; color: var(--muted); font-weight: 400; }
+}

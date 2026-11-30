@@ -1,30 +1,14 @@
 import express from 'express'
 import { BSON, Double, Int32, ObjectId } from 'mongodb'
-import { randomUUID } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
+import {
+  buildingCollection, endpointKey, findRelationships, idKey, idsByCollection, inventoryTimeZone, oppositeEndpoints,
+  propertyOptions, propertyRelationships, recordIdentity, relationshipCollection, serialize, unitCollection,
+} from './inventory.js'
+import { createReceiptsRouter, receiptCollection } from './receipts.js'
 
 const dist = fileURLToPath(new URL('../dist/', import.meta.url))
 const { EJSON } = BSON
-const buildingCollection = 'buildings'
-const unitCollection = 'units'
-const receiptCollection = 'receipts'
-const relationshipCollection = 'relationships'
-const propertyRelationships = {
-  buildingUnit: 'building_unit',
-  buildingRecord: 'property_building',
-  unitRecord: 'property_unit',
-}
-const inventoryTimeZone = 'America/New_York'
-const easternDate = new Intl.DateTimeFormat('en-US', {
-  timeZone: inventoryTimeZone,
-  month: 'short',
-  day: 'numeric',
-  year: 'numeric',
-  hour: 'numeric',
-  minute: '2-digit',
-  second: '2-digit',
-  timeZoneName: 'short',
-})
 const easternOffset = new Intl.DateTimeFormat('en-US', {
   timeZone: inventoryTimeZone,
   timeZoneName: 'longOffset',
@@ -65,15 +49,6 @@ function replaceCalendarDate(previous, text) {
   return new Date(offsetAt(earlier) === before || before < after ? earlier : wallTime - after)
 }
 
-function formatDates(value) {
-  if (value instanceof Date) return easternDate.format(value)
-  if (Array.isArray(value)) return value.map(formatDates)
-  if (value && Object.getPrototypeOf(value) === Object.prototype) {
-    return Object.fromEntries(Object.entries(value).map(([key, field]) => [key, formatDates(field)]))
-  }
-  return value
-}
-
 const identifierNames = [
   /(?:^|[_-])(?:ids?|uuids?|guids?)(?:$|[_-])/i,
   /(?:Id|Uuid|Guid|ID|UUID|GUID)[sS]?(?:$|[A-Z])/,
@@ -90,10 +65,6 @@ function isIdentifierValue(value) {
 
 function canEditField(name, value) {
   return name !== '' && name !== 'references' && !/^\$|[.\0]/.test(name) && !isIdentifier(name) && !isIdentifierValue(value)
-}
-
-function serialize(value) {
-  return EJSON.serialize(formatDates(value), { relaxed: false })
 }
 
 function editText(value) {
@@ -136,63 +107,6 @@ function containsChangedIdentifier(previous, next) {
   })
 }
 
-function endpointKey({ collection, id }) {
-  return EJSON.stringify([collection, id], { relaxed: false })
-}
-
-function idsByCollection(endpoints) {
-  const groups = new Map()
-  for (const endpoint of endpoints) {
-    if (!endpoint || typeof endpoint.collection !== 'string' || !Object.hasOwn(endpoint, 'id')) continue
-    const ids = groups.get(endpoint.collection) ?? new Map()
-    ids.set(endpointKey(endpoint), endpoint.id)
-    groups.set(endpoint.collection, ids)
-  }
-  return groups
-}
-
-function oppositeEndpoints(links, endpoints) {
-  const keys = new Set(endpoints.map(endpointKey))
-  return links.flatMap(({ endpointA, endpointB }) => {
-    if (!endpointA || !endpointB) return []
-    return [
-      ...(keys.has(endpointKey(endpointA)) ? [endpointB] : []),
-      ...(keys.has(endpointKey(endpointB)) ? [endpointA] : []),
-    ]
-  }).filter(endpoint => !keys.has(endpointKey(endpoint)))
-}
-
-function recordIdentity(_id) {
-  return {
-    id: String(_id),
-    ...(typeof _id === 'string' ? {} : { bsonId: EJSON.stringify(_id, { relaxed: false }) }),
-  }
-}
-
-function idKey(id) {
-  return EJSON.stringify(id, { relaxed: false })
-}
-
-function receiptAssignment(links, buildings) {
-  if (!links.length) return { buildingId: '', unitId: '' }
-  const buildingIds = new Set(links.filter(link => link.type === propertyRelationships.buildingRecord).map(link => link.propertyId))
-  const unitIds = new Set(links.filter(link => link.type === propertyRelationships.unitRecord).map(link => link.propertyId))
-  const candidates = buildings.filter(building =>
-    (!buildingIds.size || buildingIds.has(idKey(building._id))) &&
-    [...unitIds].every(id => building.units.some(unit => idKey(unit._id) === id)))
-  if (buildingIds.size > 1 || unitIds.size > 1 || candidates.length !== 1) {
-    return { buildingId: '', unitId: '', assignmentNeedsReview: true }
-  }
-  return { buildingId: idKey(candidates[0]._id), unitId: [...unitIds][0] ?? '' }
-}
-
-class ReceiptAssignmentError extends Error {
-  constructor(status, message) {
-    super(message)
-    this.status = status
-  }
-}
-
 export function createApp(db, { authorize, staticDirectory = dist } = {}) {
   const app = express()
   app.disable('x-powered-by')
@@ -212,20 +126,8 @@ export function createApp(db, { authorize, staticDirectory = dist } = {}) {
       .sort()
   }
 
-  async function findRelationships(endpoints, type, { session, projection = { endpointA: 1, endpointB: 1 } } = {}) {
-    const groups = idsByCollection(endpoints)
-    if (!groups.size) return []
-    const filters = [...groups].flatMap(([collection, ids]) => ['endpointA', 'endpointB'].map(field => ({
-      [`${field}.collection`]: collection,
-      [`${field}.id`]: { $in: [...ids.values()] },
-    })))
-    return db.collection(relationshipCollection)
-      .find({ ...(type && { type }), $or: filters }, { projection, promoteValues: false, session })
-      .toArray()
-  }
-
   async function linkedTo(endpoints, type) {
-    return oppositeEndpoints(await findRelationships(endpoints, type), endpoints)
+    return oppositeEndpoints(await findRelationships(db, endpoints, type), endpoints)
   }
 
   async function groupRecords(collections, filterFor) {
@@ -255,26 +157,8 @@ export function createApp(db, { authorize, staticDirectory = dist } = {}) {
     res.json(contacts.map(({ _id, ...contact }) => ({ ...recordIdentity(_id), ...contact })))
   })
 
-  async function propertyOptions(session) {
-    const buildings = await db.collection(buildingCollection)
-      .find({}, { projection: { name: 1, address: 1 }, promoteValues: false, session })
-      .sort({ name: 1, address: 1, _id: 1 })
-      .toArray()
-    const endpoints = buildings.map(({ _id }) => ({ collection: buildingCollection, id: _id }))
-    const links = await findRelationships(endpoints, propertyRelationships.buildingUnit, { session })
-    const unitIds = idsByCollection(oppositeEndpoints(links, endpoints)).get(unitCollection)
-    const units = unitIds?.size ? await db.collection(unitCollection)
-      .find({ _id: { $in: [...unitIds.values()] } }, { projection: { label: 1 }, promoteValues: false, session })
-      .sort({ label: 1, _id: 1 })
-      .toArray() : []
-    return buildings.map((building, index) => {
-      const linked = idsByCollection(oppositeEndpoints(links, [endpoints[index]])).get(unitCollection)
-      return { ...building, units: units.filter(({ _id }) => linked?.has(endpointKey({ collection: unitCollection, id: _id }))) }
-    })
-  }
-
   app.get('/api/buildings', async (_req, res) => {
-    res.json((await propertyOptions()).map(({ units, ...building }) => ({
+    res.json((await propertyOptions(db)).map(({ units, ...building }) => ({
       ...building,
       ...(typeof building._id === 'string' ? {} : { bsonId: idKey(building._id) }),
       units: units.map(({ _id, label }) => ({
@@ -330,144 +214,7 @@ export function createApp(db, { authorize, staticDirectory = dist } = {}) {
     })))
   })
 
-  const receiptPropertyTypes = {
-    [propertyRelationships.buildingRecord]: buildingCollection,
-    [propertyRelationships.unitRecord]: unitCollection,
-  }
-
-  async function receiptPropertyLinks(receipts, session) {
-    const endpoints = receipts.map(({ _id }) => ({ collection: receiptCollection, id: _id }))
-    const links = await findRelationships(endpoints, { $in: Object.keys(receiptPropertyTypes) }, {
-      session, projection: { endpointA: 1, endpointB: 1, type: 1 },
-    })
-    const byReceipt = new Map()
-    for (const { _id, type, endpointA, endpointB } of links) {
-      const [receipt, property] = endpointA?.collection === receiptCollection
-        ? [endpointA, endpointB] : [endpointB, endpointA]
-      if (receipt?.collection !== receiptCollection || property?.collection !== receiptPropertyTypes[type] ||
-          !Object.hasOwn(property, 'id')) continue
-      const key = idKey(receipt.id)
-      const entries = byReceipt.get(key) ?? []
-      entries.push({ _id, type, propertyId: idKey(property.id) })
-      byReceipt.set(key, entries)
-    }
-    return byReceipt
-  }
-
-  app.get('/api/receipts', async (_req, res) => {
-    const [buildings, receipts] = await Promise.all([
-      propertyOptions(),
-      db.collection(receiptCollection).find({}, {
-        projection: {
-          description: 1, receiptDate: 1, receiptUrl: 1, amount: 1, currency: 1, paymentStatus: 1, assignmentVersion: 1,
-        },
-        promoteValues: false,
-      }).sort({ receiptDate: -1, _id: -1 }).toArray(),
-    ])
-    const links = await receiptPropertyLinks(receipts)
-    res.json({
-      buildings: buildings.map(({ _id, name, address, units }) => ({
-        id: idKey(_id), name, address, units: units.map(unit => ({ id: idKey(unit._id), label: unit.label })),
-      })),
-      receipts: receipts.map(({ _id, assignmentVersion, ...receipt }) => ({
-        ...serialize(receipt),
-        ...recordIdentity(_id),
-        key: idKey(_id),
-        assignmentVersion: assignmentVersion ?? null,
-        ...receiptAssignment(links.get(idKey(_id)) ?? [], buildings),
-      })),
-    })
-  })
-
-  app.patch('/api/receipts/assignments', express.json(), async (req, res) => {
-    const { changes } = req.body ?? {}
-    const invalid = 'Enter a valid building and optional unit for each receipt.'
-    if (!Array.isArray(changes) || !changes.length || changes.some(change =>
-      !change || typeof change.receiptId !== 'string' ||
-      typeof change.buildingId !== 'string' || typeof change.unitId !== 'string' ||
-      (!change.buildingId && change.unitId) ||
-      (change.assignmentVersion !== null && typeof change.assignmentVersion !== 'string')) ||
-      new Set(changes.map(change => change.receiptId)).size !== changes.length) {
-      return res.status(400).json({ error: invalid })
-    }
-
-    let receiptIds
-    try {
-      receiptIds = changes.map(({ receiptId }) => {
-        const id = EJSON.parse(receiptId, { relaxed: false })
-        if (idKey(id) !== receiptId) throw new Error('Invalid receipt ID')
-        return id
-      })
-    } catch {
-      return res.status(400).json({ error: invalid })
-    }
-
-    const receipts = db.collection(receiptCollection)
-    const relationships = db.collection(relationshipCollection)
-    const assignments = await db.client.withSession(session => session.withTransaction(async () => {
-      const records = await receipts.find({ $or: receiptIds.map(id => ({ _id: { $eq: id } })) }, {
-        projection: { assignmentVersion: 1 }, promoteValues: false, session,
-      }).toArray()
-      const byId = new Map(records.map(record => [idKey(record._id), record]))
-      if (changes.some(change => !byId.has(change.receiptId))) {
-        throw new ReceiptAssignmentError(404, 'A receipt was not found. Reload the page and try again.')
-      }
-
-      const buildings = new Map((await propertyOptions(session)).map(building => [idKey(building._id), building]))
-      const links = await receiptPropertyLinks(records, session)
-      const receiptWrites = []
-      const relationshipWrites = []
-      const saved = changes.map(change => {
-        const receipt = byId.get(change.receiptId)
-        const building = buildings.get(change.buildingId)
-        const unit = building?.units.find(unit => idKey(unit._id) === change.unitId)
-        if ((change.buildingId && !building) || (change.unitId && !unit)) {
-          throw new ReceiptAssignmentError(400, invalid)
-        }
-
-        const desired = new Map()
-        if (building) desired.set(propertyRelationships.buildingRecord, { collection: buildingCollection, id: building._id })
-        if (unit) desired.set(propertyRelationships.unitRecord, { collection: unitCollection, id: unit._id })
-        const previous = links.get(change.receiptId) ?? []
-        const obsolete = previous.filter(({ type, propertyId }) => {
-          const target = desired.get(type)
-          if (!target || propertyId !== idKey(target.id)) return true
-          desired.delete(type)
-          return false
-        })
-        let assignmentVersion = receipt.assignmentVersion ?? null
-        if (obsolete.length || desired.size) {
-          if (assignmentVersion !== change.assignmentVersion) {
-            throw new ReceiptAssignmentError(409, 'A receipt assignment changed. Reload the page before saving again.')
-          }
-          assignmentVersion = randomUUID()
-          receiptWrites.push({ updateOne: {
-            filter: { _id: { $eq: receipt._id } },
-            update: { $set: { assignmentVersion } },
-          } })
-          for (const { _id } of obsolete) relationshipWrites.push({ deleteOne: { filter: { _id: { $eq: _id } } } })
-          const receiptEndpoint = { collection: receiptCollection, id: receipt._id }
-          for (const [type, endpoint] of desired) {
-            const [endpointA, endpointB] = [receiptEndpoint, endpoint]
-              .sort((a, b) => a.collection.localeCompare(b.collection))
-            relationshipWrites.push({ insertOne: { document: {
-              _id: randomUUID(), type, endpointA, endpointB,
-              description: type === propertyRelationships.buildingRecord ? 'Receipt for building' : 'Receipt for unit',
-            } } })
-          }
-        }
-
-        const { receiptId, buildingId, unitId } = change
-        return { receiptId, buildingId, unitId, assignmentVersion }
-      })
-
-      // Updating the receipt serializes concurrent changes to either property link.
-      if (receiptWrites.length) await receipts.bulkWrite(receiptWrites, { session })
-      if (relationshipWrites.length) await relationships.bulkWrite(relationshipWrites, { session })
-      return saved
-    }))
-    res.json({ assignments })
-  })
+  app.use('/api/receipts', createReceiptsRouter(db))
 
   async function loadRecord(req, res, next) {
     const { collection, id, bsonId } = req.query
@@ -598,7 +345,6 @@ export function createApp(db, { authorize, staticDirectory = dist } = {}) {
   app.get(['/record', '/contacts', '/receipts'], (_req, res) => res.sendFile('index.html', { root: staticDirectory }))
 
   app.use((error, req, res, _next) => {
-    if (error instanceof ReceiptAssignmentError) return res.status(error.status).json({ error: error.message })
     if (error.type === 'entity.parse.failed') return res.status(400).json({ error: 'The edit request is invalid.' })
     if (error.type === 'entity.too.large') return res.status(413).json({ error: 'The edited value is too large.' })
     if (req.method === 'PATCH' && error.code === 13) {
