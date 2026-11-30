@@ -15,6 +15,17 @@ The server defaults to `NODE_ENV=development`. Development and test modes read `
 
 Build the frontend with `npm run build:production` using the deployment's Firebase web settings. Start the same server entry point with `NODE_ENV=production node server/index.js`. Supply `MONGODB_URI`, `MONGODB_DATABASE`, `VITE_FIREBASE_PROJECT_ID`, and `VITE_FIREBASE_API_KEY` through the runtime environment. If those settings are in a private env file, pass `--env-file` to Node before `server/index.js`. Express serves the production frontend and authenticated API together, and `/healthz` returns HTTP 204 when the server is running.
 
+## Release versions
+
+Use the `version` in `package.json` as the application version for the React frontend and Express API. Choose a patch increment for fixes, a minor increment for compatible features, or a major increment for breaking changes.
+
+1. For a version bump, run `npm version patch --no-git-tag-version` (or use `minor` or `major`). This updates `package.json` and `package-lock.json`. Commit both files through the normal PR workflow.
+2. After the release PR is merged, check out the exact commit you intend to release. Run the production build and verify the affected workflows.
+3. From a clean checkout of that commit, run `npm run release:tag`. It creates a local annotated tag matching the committed version, such as `v1.0.1`. Git refuses to overwrite an existing tag.
+4. Push only the new tag using the command printed by the script, for example `git push origin v1.0.1`.
+
+For the first release, use the existing `1.0.0` version if it matches the commit you intend to release. Start at step 2 for that baseline.
+
 ## Inventory access
 
 Every verified Google account that successfully signs in through the configured Firebase project has full site access. The server verifies the Firebase ID token on each protected API request. The application requires no email allowlist or Google group setting. Manage any restrictions on Google sign-in in your Google/Firebase configuration.
