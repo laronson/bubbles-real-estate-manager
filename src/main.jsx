@@ -117,10 +117,10 @@ function CollectionLists({ groups }) {
   )
 }
 
-function PropertySelect({ label, optional, ...props }) {
+function PropertySelect({ label, optional, hideLabel, ...props }) {
   return (
     <Field className="property-select">
-      <FieldLabel>{label}{optional && <small>Optional</small>}</FieldLabel>
+      <FieldLabel className={hideLabel ? 'visually-hidden' : undefined}>{label}{optional && <small>Optional</small>}</FieldLabel>
       <Select {...props}>
         <SelectTrigger>
           <SelectValue />
@@ -131,22 +131,28 @@ function PropertySelect({ label, optional, ...props }) {
   )
 }
 
+function buildingLabel({ name, address }, fallback) {
+  return name && address ? `${name} · ${address}` : name || address || fallback
+}
+
 function SearchPage() {
   const buildings = useResource('/api/buildings')
   const [selectedBuildingId, setSelectedBuildingId] = useState(null)
   const [unitId, setUnitId] = useState('')
   const [results, setResults] = useState(null)
-  const onlyBuildingId = buildings.data?.length === 1 ? buildings.data[0]._id : ''
-  const building = buildings.data?.find(item => item._id === (selectedBuildingId ?? onlyBuildingId))
-  const buildingId = building?._id ?? ''
-  const unit = building?.units?.find(item => item.id === unitId)
+  const buildingKey = item => item.bsonId ?? JSON.stringify(item._id)
+  const unitKey = item => item.bsonId ?? JSON.stringify(item.id)
+  const onlyBuildingId = buildings.data?.length === 1 ? buildingKey(buildings.data[0]) : ''
+  const building = buildings.data?.find(item => buildingKey(item) === (selectedBuildingId ?? onlyBuildingId))
+  const buildingId = building ? buildingKey(building) : ''
+  const unit = building?.units?.find(item => unitKey(item) === unitId)
   const scope = unit ? `${building.name || building.address} · ${unit.label}` : building?.name || building?.address
   const buildingOptions = (buildings.data ?? []).map(item => ({
-    value: item._id,
-    label: item.name && item.address ? `${item.name} · ${item.address}` : item.name || item.address,
+    value: buildingKey(item),
+    label: buildingLabel(item, String(item._id)),
   }))
   const unitOptions = [{ value: '', label: 'Whole building' }, ...(building?.units ?? []).map(item => ({
-    value: item.id,
+    value: unitKey(item),
     label: item.label,
   }))]
 
@@ -155,8 +161,12 @@ function SearchPage() {
     if (!buildingId || results?.loading) return
     setResults({ loading: true })
     try {
-      const query = new URLSearchParams({ buildingId })
-      if (unitId) query.set('unitId', unitId)
+      const query = new URLSearchParams({ buildingId: String(building._id) })
+      if (building.bsonId) query.set('buildingBsonId', building.bsonId)
+      if (unit) {
+        query.set('unitId', String(unit.id))
+        if (unit.bsonId) query.set('unitBsonId', unit.bsonId)
+      }
       setResults({ groups: await request(`/api/search?${query}`) })
     } catch (error) {
       setResults({ error: error.message })
@@ -458,8 +468,158 @@ function ContactsPage() {
   )
 }
 
+const receiptStatuses = { completed: 'Completed', scheduled: 'Scheduled', order_confirmed: 'Order confirmed' }
+
+function receiptAmount({ amount, currency }) {
+  const value = amount?.$numberDecimal ?? amount?.$numberDouble ?? amount?.$numberInt ?? amount?.$numberLong ?? amount
+  return typeof value === 'string' || typeof value === 'number' ? [value, currency].filter(Boolean).join(' ') : '—'
+}
+
+function ReceiptsPage() {
+  const { data, error, loading } = useResource('/api/receipts')
+  const [saved, setSaved] = useState(new Map())
+  const [drafts, setDrafts] = useState(new Map())
+  const [saving, setSaving] = useState(false)
+  const [saveError, setSaveError] = useState('')
+  const [notice, setNotice] = useState('')
+  const statusRef = useRef(null)
+  const actionsRef = useRef(null)
+  const buildings = data?.buildings ?? []
+  const buildingOptions = [
+    { value: '', label: 'Unassigned' },
+    ...buildings.map(building => ({ value: building.id, label: buildingLabel(building, building.id) })),
+  ]
+
+  function edit(receipt, assignment) {
+    setSaveError('')
+    setNotice('')
+    setDrafts(current => {
+      const next = new Map(current)
+      const baseline = saved.get(receipt.key) ?? receipt
+      if (assignment.buildingId === baseline.buildingId && assignment.unitId === baseline.unitId) {
+        next.delete(receipt.key)
+      } else {
+        next.set(receipt.key, { ...assignment, assignmentVersion: baseline.assignmentVersion })
+      }
+      return next
+    })
+  }
+
+  function finish(message) {
+    setDrafts(new Map())
+    setNotice(message)
+    if (actionsRef.current?.contains(document.activeElement)) statusRef.current.focus()
+  }
+
+  function cancel() {
+    setSaveError('')
+    finish('Changes canceled.')
+  }
+
+  async function save() {
+    if (saving || !drafts.size) return
+    setSaving(true)
+    setSaveError('')
+    try {
+      const { assignments } = await request('/api/receipts/assignments', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          changes: Array.from(drafts, ([receiptId, assignment]) => ({ receiptId, ...assignment })),
+        }),
+      })
+      setSaved(current => new Map([...current, ...assignments.map(assignment => [assignment.receiptId, assignment])]))
+      finish('Receipt assignments saved.')
+    } catch (error) {
+      setSaveError(error.message)
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <>
+      <section className="intro"><h1>Receipts</h1></section>
+      <div className="receipt-toolbar">
+        <p ref={statusRef} role="status" tabIndex={-1}>{drafts.size ? `${drafts.size} unsaved ${drafts.size === 1 ? 'receipt' : 'receipts'}` : notice}</p>
+        <div className="receipt-actions" ref={actionsRef}>
+          <Button type="button" className="receipt-cancel" disabled={!drafts.size || saving} onClick={cancel}>Cancel</Button>
+          <Button type="button" disabled={!drafts.size} pendingAnnouncement="Saving receipt assignments" onClick={save}>Save</Button>
+        </div>
+      </div>
+      {loading && <LoadingStatus>Loading receipts…</LoadingStatus>}
+      {error && <p role="alert" className="error">{error}</p>}
+      {data && (
+        <>
+          {saveError && <p role="alert" className="error">{saveError}</p>}
+          <div className="panel contact-table-scroll" role="region" aria-label="Receipts table" tabIndex={0}>
+            <table className="contact-table receipt-table">
+              <caption className="visually-hidden">Receipt property assignments</caption>
+              <thead><tr><th scope="col">Receipt</th><th scope="col">Date</th><th scope="col">Amount</th><th scope="col">Status</th><th scope="col">Building</th><th scope="col">Unit</th><th scope="col">Link</th></tr></thead>
+              <tbody>
+                {data.receipts.map(receipt => {
+                  const baseline = saved.get(receipt.key) ?? receipt
+                  const { buildingId, unitId } = drafts.get(receipt.key) ?? baseline
+                  const building = buildings.find(option => option.id === buildingId)
+                  const unitOptions = [
+                    { value: '', label: 'Whole building' },
+                    ...(building?.units ?? []).map(unit => ({ value: unit.id, label: unit.label || unit.id })),
+                  ]
+                  const name = receipt.description || receipt.id
+                  const controlName = receipt.receiptDate ? `${name}, ${receipt.receiptDate}` : name
+                  const amount = receiptAmount(receipt)
+                  const status = receiptStatuses[receipt.paymentStatus]
+                  const hasReceiptLink = typeof receipt.receiptUrl === 'string' && /^https?:\/\//i.test(receipt.receiptUrl)
+                  return (
+                    <tr key={receipt.key} className={drafts.has(receipt.key) ? 'receipt-edited' : undefined}>
+                      <th scope="row">
+                        <a href={recordHref('receipts', receipt)}>{name}</a>
+                        <small className="receipt-mobile-details">
+                          {receipt.receiptDate && <span>{receipt.receiptDate}</span>}
+                          {amount !== '—' && <span>{amount}</span>}
+                          {status && <span>{status}</span>}
+                        </small>
+                        {baseline.assignmentNeedsReview && !drafts.has(receipt.key) && (
+                          <small className="receipt-review">Choose a new assignment to resolve the existing links.</small>
+                        )}
+                      </th>
+                      <td>{receipt.receiptDate || '—'}</td>
+                      <td>{amount}</td>
+                      <td>{status || '—'}</td>
+                      <td>
+                        <PropertySelect hideLabel label={`Building for ${controlName}`} value={buildingId} items={buildingOptions}
+                          disabled={saving || !buildings.length} onValueChange={value => {
+                            const next = value ?? ''
+                            if (next !== buildingId) edit(receipt, { buildingId: next, unitId: '' })
+                          }} />
+                      </td>
+                      <td>
+                        <PropertySelect hideLabel label={`Unit for ${controlName}`} value={building ? unitId : null}
+                          placeholder="Select a building first" items={unitOptions} disabled={saving || !building?.units.length}
+                          onValueChange={value => edit(receipt, { buildingId, unitId: value ?? '' })} />
+                      </td>
+                      <td>
+                        {hasReceiptLink ? (
+                          <a href={receipt.receiptUrl} target="_blank" rel="noopener noreferrer"
+                            aria-label={`link to receipt for ${controlName} (opens in a new tab)`}>link</a>
+                        ) : '—'}
+                      </td>
+                    </tr>
+                  )
+                })}
+                {data.receipts.length === 0 && <tr><td colSpan={7}>No receipts found.</td></tr>}
+              </tbody>
+            </table>
+          </div>
+        </>
+      )}
+    </>
+  )
+}
+
 const pathname = window.location.pathname.replace(/\/$/, '') || '/'
-const page = pathname === '/contacts' ? <ContactsPage /> : pathname === '/record' ? <RecordPage /> : <SearchPage />
+const pages = { '/': <SearchPage />, '/contacts': <ContactsPage />, '/receipts': <ReceiptsPage />, '/record': <RecordPage /> }
+const page = pages[pathname] ?? pages['/']
 
 function Navigation() {
   return (
@@ -476,6 +636,7 @@ function Navigation() {
         <nav aria-label="Main navigation">
           <a href="/" aria-current={pathname === '/' ? 'page' : undefined}>Building search</a>
           <a href="/contacts" aria-current={pathname === '/contacts' ? 'page' : undefined}>Contacts</a>
+          <a href="/receipts" aria-current={pathname === '/receipts' ? 'page' : undefined}>Receipts</a>
         </nav>
       </DrawerContent>
     </Drawer>
