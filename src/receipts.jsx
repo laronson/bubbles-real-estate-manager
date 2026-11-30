@@ -2,10 +2,7 @@ import { useRef, useState } from 'react'
 import { Button } from '@ui-sdk/react/button'
 import { request, useResource } from './api.js'
 import { buildingLabel, PropertySelect, recordHref } from './inventory-ui.jsx'
-import { LoadingStatus } from './loading-status.jsx'
 import './receipts.css'
-
-const receiptStatuses = { completed: 'Completed', scheduled: 'Scheduled', order_confirmed: 'Order confirmed' }
 
 function receiptAmount({ amount, currency }) {
   const value = amount?.$numberDecimal ?? amount?.$numberDouble ?? amount?.$numberInt ?? amount?.$numberLong ?? amount
@@ -18,9 +15,13 @@ export function ReceiptsPage() {
   const [drafts, setDrafts] = useState(new Map())
   const [saving, setSaving] = useState(false)
   const [saveError, setSaveError] = useState('')
-  const [notice, setNotice] = useState('')
+  const [notice, setNotice] = useState(null)
   const statusRef = useRef(null)
   const actionsRef = useRef(null)
+  const progress = loading ? 'Loading receipts…' : saving ? 'Saving receipt assignments…' : ''
+  const feedback = progress || (drafts.size
+    ? `${drafts.size} unsaved ${drafts.size === 1 ? 'receipt' : 'receipts'}`
+    : notice?.message)
   const buildings = data?.buildings ?? []
   const buildingOptions = [
     { value: '', label: 'Unassigned' },
@@ -29,7 +30,7 @@ export function ReceiptsPage() {
 
   function edit(receipt, assignment) {
     setSaveError('')
-    setNotice('')
+    setNotice(null)
     setDrafts(current => {
       const next = new Map(current)
       const baseline = saved.get(receipt.key) ?? receipt
@@ -42,9 +43,9 @@ export function ReceiptsPage() {
     })
   }
 
-  function finish(message) {
+  function finish(message, kind) {
     setDrafts(new Map())
-    setNotice(message)
+    setNotice({ message, kind })
     if (actionsRef.current?.contains(document.activeElement)) statusRef.current.focus()
   }
 
@@ -66,7 +67,7 @@ export function ReceiptsPage() {
         }),
       })
       setSaved(current => new Map([...current, ...assignments.map(assignment => [assignment.receiptId, assignment])]))
-      finish('Receipt assignments saved.')
+      finish('Receipt assignments saved.', 'saved')
     } catch (error) {
       setSaveError(error.message)
     } finally {
@@ -78,13 +79,16 @@ export function ReceiptsPage() {
     <>
       <section className="intro"><h1>Receipts</h1></section>
       <div className="receipt-toolbar">
-        <p ref={statusRef} role="status" tabIndex={-1}>{drafts.size ? `${drafts.size} unsaved ${drafts.size === 1 ? 'receipt' : 'receipts'}` : notice}</p>
+        <p ref={statusRef} className="receipt-feedback" role="status" tabIndex={-1}
+          data-state={progress ? 'pending' : notice?.kind}>
+          {(progress || notice?.kind === 'saved') && <span className="receipt-feedback-icon" aria-hidden="true" />}
+          {feedback}
+        </p>
         <div className="receipt-actions" ref={actionsRef}>
           <Button type="button" className="receipt-cancel" disabled={!drafts.size || saving} onClick={cancel}>Cancel</Button>
-          <Button type="button" disabled={!drafts.size} pendingAnnouncement="Saving receipt assignments" onClick={save}>Save</Button>
+          <Button type="button" disabled={!drafts.size} pendingAnnouncement="" onClick={save}>Save</Button>
         </div>
       </div>
-      {loading && <LoadingStatus>Loading receipts…</LoadingStatus>}
       {error && <p role="alert" className="error">{error}</p>}
       {data && (
         <>
@@ -92,7 +96,7 @@ export function ReceiptsPage() {
           <div className="panel inventory-table-scroll" role="region" aria-label="Receipts table" tabIndex={0}>
             <table className="inventory-table receipt-table">
               <caption className="visually-hidden">Receipt property assignments</caption>
-              <thead><tr><th scope="col">Receipt</th><th scope="col">Date</th><th scope="col">Amount</th><th scope="col">Status</th><th scope="col">Building</th><th scope="col">Unit</th><th scope="col">Link</th></tr></thead>
+              <thead><tr><th scope="col">Receipt</th><th scope="col">Date</th><th scope="col">Amount</th><th scope="col">Link</th><th scope="col">Building</th><th scope="col">Unit</th></tr></thead>
               <tbody>
                 {data.receipts.map(receipt => {
                   const baseline = saved.get(receipt.key) ?? receipt
@@ -105,7 +109,6 @@ export function ReceiptsPage() {
                   const name = receipt.description || receipt.id
                   const controlName = receipt.receiptDate ? `${name}, ${receipt.receiptDate}` : name
                   const amount = receiptAmount(receipt)
-                  const status = receiptStatuses[receipt.paymentStatus]
                   const hasReceiptLink = typeof receipt.receiptUrl === 'string' && /^https?:\/\//i.test(receipt.receiptUrl)
                   return (
                     <tr key={receipt.key} className={drafts.has(receipt.key) ? 'receipt-edited' : undefined}>
@@ -114,7 +117,6 @@ export function ReceiptsPage() {
                         <small className="receipt-mobile-details">
                           {receipt.receiptDate && <span>{receipt.receiptDate}</span>}
                           {amount !== '—' && <span>{amount}</span>}
-                          {status && <span>{status}</span>}
                         </small>
                         {baseline.assignmentNeedsReview && !drafts.has(receipt.key) && (
                           <small className="receipt-review">Choose a new assignment to resolve the existing links.</small>
@@ -122,7 +124,12 @@ export function ReceiptsPage() {
                       </th>
                       <td>{receipt.receiptDate || '—'}</td>
                       <td>{amount}</td>
-                      <td>{status || '—'}</td>
+                      <td>
+                        {hasReceiptLink ? (
+                          <a href={receipt.receiptUrl} target="_blank" rel="noopener noreferrer"
+                            aria-label={`link to receipt for ${controlName} (opens in a new tab)`}>link</a>
+                        ) : '—'}
+                      </td>
                       <td>
                         <PropertySelect hideLabel label={`Building for ${controlName}`} value={buildingId} items={buildingOptions}
                           disabled={saving || !buildings.length} onValueChange={value => {
@@ -135,16 +142,10 @@ export function ReceiptsPage() {
                           placeholder="Select a building first" items={unitOptions} disabled={saving || !building?.units.length}
                           onValueChange={value => edit(receipt, { buildingId, unitId: value ?? '' })} />
                       </td>
-                      <td>
-                        {hasReceiptLink ? (
-                          <a href={receipt.receiptUrl} target="_blank" rel="noopener noreferrer"
-                            aria-label={`link to receipt for ${controlName} (opens in a new tab)`}>link</a>
-                        ) : '—'}
-                      </td>
                     </tr>
                   )
                 })}
-                {data.receipts.length === 0 && <tr><td colSpan={7}>No receipts found.</td></tr>}
+                {data.receipts.length === 0 && <tr><td colSpan={6}>No receipts found.</td></tr>}
               </tbody>
             </table>
           </div>
