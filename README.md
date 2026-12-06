@@ -15,6 +15,24 @@ The server defaults to `NODE_ENV=development`. Development and test modes read `
 
 Build the frontend with `npm run build:production` using the deployment's Firebase web settings. Start the same server entry point with `NODE_ENV=production node server/index.js`. Supply `MONGODB_URI`, `MONGODB_DATABASE`, `VITE_FIREBASE_PROJECT_ID`, and `VITE_FIREBASE_API_KEY` through the runtime environment. If those settings are in a private env file, pass `--env-file` to Node before `server/index.js`. Express serves the production frontend and authenticated API together, and `/healthz` returns HTTP 204 when the server is running.
 
+## Production database snapshots
+
+Install Node.js 22+ and [MongoDB Database Tools](https://www.mongodb.com/docs/database-tools/installation/), with `mongodump` on your PATH. Set `MONGODB_URI` and `MONGODB_DATABASE` in the project's private `.env` file. The snapshot script reads that file directly, ignoring inherited values for these two settings and `.env.development`.
+
+Run the executable from the project root:
+
+```sh
+./scripts/snapshot-production-db.js
+# Or choose another local directory:
+./scripts/snapshot-production-db.js /absolute/path/to/private-backups
+```
+
+The default destination is `.db-backups/` within the project, regardless of the current working directory. This folder is ignored by Git and created automatically when needed. Each run saves a timestamped, compressed MongoDB archive with owner-only file permissions. Credentials are passed through a temporary private config file, removed on completion or failure. Failed dumps are removed. The script checks gzip integrity before reporting the saved path; it does not perform a restore verification. Archives contain BSON data, indexes, and collection options and can be restored using `mongorestore --gzip --archive=<file>` with an appropriate destination connection.
+
+Filenames use `<date>-<environment>-<suffix>.archive.gz`, for example `2026-12-06T22-44-32-162Z-production-tZEsSU.archive.gz`. The date is a UTC timestamp including milliseconds, the environment is `production`, and the random suffix prevents filename collisions.
+
+This script only reads production. A logical dump during writes may not represent a single point in time; coordinate a write pause or use an Atlas-managed snapshot when that consistency is required.
+
 ## Release versions
 
 Use the `version` in `package.json` as the application version for the React frontend and Express API. Choose a patch increment for fixes, a minor increment for compatible features, or a major increment for breaking changes.

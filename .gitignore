@@ -5,6 +5,7 @@ dist-production/
 .env.*
 !.env.example
 /local_docs/
+/.db-backups/
 .DS_Store
 firebase-debug*.log
 .firebase/
