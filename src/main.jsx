@@ -85,11 +85,11 @@ function CollectionList({ collection, items }) {
         ))}
       </ScrollableRows>
       {canExpand && (
-        <button type="button" className="collection-toggle" aria-expanded={expanded}
+        <Button className="collection-toggle" aria-expanded={expanded}
           onClick={() => setExpanded(current => !current)}>
           {expanded ? 'Show fewer' : `Show all ${items.length}`}
           <span className="visually-hidden"> {collection}</span>
-        </button>
+        </Button>
       )}
     </section>
   )
@@ -495,13 +495,13 @@ function HeaderActions() {
   return (
     <div className="header-actions">
       {page !== pages['/'] && (
-        <button type="button" className="header-button" aria-label="Back" onClick={goBack}>
+        <Button className="header-button" aria-label="Back" onClick={goBack}>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>
-        </button>
+        </Button>
       )}
-      <button type="button" className="header-button" aria-label="Refresh" onClick={() => confirmLeave() && window.location.reload()}>
+      <Button className="header-button" aria-label="Refresh" onClick={() => confirmLeave() && window.location.reload()}>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12a7 7 0 1 1-2.05-4.95L19 9.1M19 4.5v4.6h-4.6" /></svg>
-      </button>
+      </Button>
     </div>
   )
 }

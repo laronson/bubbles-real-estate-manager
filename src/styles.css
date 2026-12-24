@@ -193,7 +193,8 @@ h1 { font-size: clamp(2.05rem, 5vw, 3.5rem); letter-spacing: -0.05em; line-heigh
 .collection a:focus-visible { outline-offset: -3px; }
 .collection-toggle {
   width: 100%;
-  min-height: 48px;
+  height: 48px;
+  border-radius: 0;
   border: 0;
   border-top: 1px solid var(--line);
   background: transparent;
@@ -202,6 +203,7 @@ h1 { font-size: clamp(2.05rem, 5vw, 3.5rem); letter-spacing: -0.05em; line-heigh
   font-weight: 650;
   cursor: pointer;
 }
+[data-slot="button"].collection-toggle:hover:enabled { background: #f0f7f3; }
 .collection-toggle:focus-visible { outline-offset: -3px; }
 .feedback, .error { margin-top: 0.9rem; padding: 0.85rem 1rem; }
 .loading-progress { width: min(100%, 20rem); }
@@ -277,6 +279,7 @@ pre { margin: 0; white-space: pre-wrap; font-size: 0.9375rem; }
   flex: none;
   place-items: center;
   width: 44px;
+  min-width: 44px;
   height: 44px;
   padding: 0;
   background: transparent;
