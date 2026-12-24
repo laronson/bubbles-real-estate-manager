@@ -445,9 +445,32 @@ function HeaderActions() {
   )
 }
 
-function Navigation() {
+function Account({ account, onSignedOut }) {
+  const [error, setError] = useState('')
+
+  async function signOut() {
+    setError('')
+    try {
+      await account.signOut()
+      onSignedOut()
+    } catch {
+      setError('Could not sign out. Try again.')
+    }
+  }
+
   return (
-    <Drawer side="left" preventEdgeSwipe>
+    <div className="nav-account">
+      <p>{account.email}</p>
+      {error && <p className="error" role="alert">{error}</p>}
+      <Button onClick={signOut} pendingAnnouncement="Signing out">Sign out</Button>
+    </div>
+  )
+}
+
+function Navigation({ account }) {
+  const [open, setOpen] = useState(false)
+  return (
+    <Drawer side="left" preventEdgeSwipe open={open} onOpenChange={setOpen}>
       <DrawerTrigger className="header-button nav-trigger" aria-label="Open navigation">
         <span aria-hidden="true"><i /><i /><i /></span>
       </DrawerTrigger>
@@ -462,26 +485,32 @@ function Navigation() {
           <a href="/contacts" aria-current={pathname === '/contacts' ? 'page' : undefined}>Contacts</a>
           <a href="/receipts" aria-current={pathname === '/receipts' ? 'page' : undefined}>Receipts</a>
         </nav>
+        {account && <Account account={account} onSignedOut={() => setOpen(false)} />}
       </DrawerContent>
     </Drawer>
   )
 }
 
-createRoot(document.getElementById('root')).render(
-  <>
-    <header>
-      <div className="shell site-bar">
-        <Navigation />
-        <Button className="brand" render={<a href="/" />}><Mark /><span>Property Inventory</span></Button>
-        <HeaderActions />
-      </div>
-    </header>
-    <main className="shell">
-      {productionBuild ? (
-        <Suspense fallback={<LoadingStatus>Loading sign-in…</LoadingStatus>}>
-          <FirebaseAccess>{page}</FirebaseAccess>
-        </Suspense>
-      ) : page}
-    </main>
-  </>,
-)
+function App() {
+  const [account, setAccount] = useState(null)
+  return (
+    <>
+      <header>
+        <div className="shell site-bar">
+          <Navigation account={account} />
+          <Button className="brand" render={<a href="/" />}><Mark /><span>Property Inventory</span></Button>
+          <HeaderActions />
+        </div>
+      </header>
+      <main className="shell">
+        {productionBuild ? (
+          <Suspense fallback={<LoadingStatus>Loading sign-in…</LoadingStatus>}>
+            <FirebaseAccess onAccountChange={setAccount}>{page}</FirebaseAccess>
+          </Suspense>
+        ) : page}
+      </main>
+    </>
+  )
+}
+
+createRoot(document.getElementById('root')).render(<App />)

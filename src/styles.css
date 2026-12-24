@@ -296,6 +296,15 @@ pre { margin: 0; white-space: pre-wrap; font-size: 0.9375rem; }
 .nav-drawer nav a { display: flex; align-items: center; min-height: 44px; padding: 0.7rem 0.85rem; border-radius: var(--ui-radius); text-decoration: none; }
 .nav-drawer nav a:hover { text-decoration: underline; }
 .nav-drawer nav a[aria-current] { background: var(--ui-muted); font-weight: 650; }
+.nav-account {
+  display: grid;
+  gap: 0.75rem;
+  margin-top: 1.25rem;
+  padding-top: 1.25rem;
+  border-top: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.nav-account p:not(.error) { color: var(--muted); }
 .contact-filters { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; padding: 1rem; }
 .inventory-table-scroll { overflow-x: auto; }
 .inventory-table { width: 100%; border-collapse: collapse; text-align: left; }
