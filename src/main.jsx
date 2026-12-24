@@ -252,7 +252,7 @@ function RecordFieldEditor({ name, editText, date, recordUrl, onSave, onCancel }
             </DatePicker>
           ) : (
             <Textarea placeholder={adding ? 'Attribute value' : undefined} value={draft}
-              rows={editText?.includes('\n') ? 5 : 1} autoFocus={!adding} readOnly={saving}
+              rows={1} autoResize autoFocus={!adding} readOnly={saving}
               onValueChange={setDraft} />
           )}
         </Field>
@@ -314,6 +314,7 @@ function RelatedRecords() {
 }
 
 function RecordPage() {
+  const phone = usePhoneLayout()
   const query = new URLSearchParams(window.location.search)
   const collection = query.get('collection')
   const recordUrl = `/api/record?${query}`
@@ -348,7 +349,7 @@ function RecordPage() {
               disabled={editingField !== null} onClick={() => setEditingField(newAttribute)}>+</AttributeButton>
           </div>
           <div className="panel">
-            <ScrollableRows as="dl" label="Record fields" className="fields" visibleRowLimit={10}>
+            <ScrollableRows as="dl" label="Record fields" className="fields" visibleRowLimit={phone ? Infinity : 10}>
               {[...new Set([...Object.keys(data), ...Object.keys(savedFields)])].map(name => {
                 const saved = Object.hasOwn(savedFields, name) ? savedFields[name] : null
                 const initialText = Object.hasOwn(record.editableFields, name) ? record.editableFields[name] : undefined

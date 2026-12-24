@@ -243,9 +243,17 @@ h1 { font-size: clamp(2.05rem, 5vw, 3.5rem); letter-spacing: -0.05em; line-heigh
   background: #fafcfb;
   font: inherit;
 }
-.field-editor [data-slot="textarea"] { resize: vertical; }
+.field-editor [data-slot="textarea"] { max-height: 60dvh; resize: vertical; }
 .field-editor [data-slot="date-picker"] { width: 100%; }
 .field-editor [data-slot="date-picker-input"] { min-height: 2.25rem; background: #fafcfb; }
+[data-slot="date-picker-content"] > div:has(> [data-slot="calendar-heading"]) {
+  display: flex;
+  grid-column: 1 / -1;
+  align-items: center;
+  justify-content: space-between;
+}
+/* web.css draws these arrows, so hide the text arrows the calendar also renders. */
+[data-slot="calendar-previous"], [data-slot="calendar-next"] { font-size: 0; }
 .field-actions { display: flex; justify-content: flex-end; gap: 0.5rem; }
 .field-edit, .field-save, .field-cancel, .field-add { min-width: 2.25rem; height: 2.25rem; padding-inline: 0.65rem; }
 .field-add { font-size: 1.25rem; line-height: 1; }
@@ -331,4 +339,9 @@ pre { margin: 0; white-space: pre-wrap; font-size: 0.9375rem; }
 @media (max-width: 750px) {
   :root { --header-padding: 0.5rem; }
   .site-bar { gap: 0.75rem; }
+  .back { display: inline-flex; align-items: center; min-height: 44px; margin-bottom: 0.25rem; }
+  .field-edit, .field-save, .field-cancel, .field-add { min-width: 44px; height: 44px; }
+  .field-editor [data-slot="textarea"], .field-add-row [data-slot="input"],
+  .field-editor [data-slot="date-picker-input"] { min-height: 44px; padding-block: 0.6rem; }
+  .field-editor [data-slot="date-picker-trigger"], [data-slot="calendar-previous"], [data-slot="calendar-next"] { width: 44px; height: 44px; }
 }
