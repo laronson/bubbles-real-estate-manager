@@ -13,7 +13,7 @@ The server defaults to `NODE_ENV=development`. Development and test modes read `
 
 ## Production build
 
-Build the frontend with `npm run build:production` using the deployment's Firebase web settings. Start the same server entry point with `NODE_ENV=production node server/index.js`. Supply `MONGODB_URI`, `MONGODB_DATABASE`, `VITE_FIREBASE_PROJECT_ID`, and `VITE_FIREBASE_API_KEY` through the runtime environment. If those settings are in a private env file, pass `--env-file` to Node before `server/index.js`. Express serves the production frontend and authenticated API together, and `/healthz` returns HTTP 204 when the server is running.
+Build the frontend with `npm run build:production` using the deployment's Firebase web settings. Start the same server entry point with `NODE_ENV=production node server/index.js`. Supply `MONGODB_URI`, `MONGODB_DATABASE`, `VITE_FIREBASE_PROJECT_ID`, `VITE_FIREBASE_API_KEY`, and `INVENTORY_ALLOWED_UIDS` through the runtime environment. If those settings are in a private env file, pass `--env-file` to Node before `server/index.js`. Express serves the production frontend and authenticated API together, and `/healthz` returns HTTP 204 when the server is running.
 
 ## Production database snapshots
 
@@ -46,7 +46,15 @@ For the first release, use the existing `1.0.0` version if it matches the commit
 
 ## Inventory access
 
-Every verified Google account that successfully signs in through the configured Firebase project has full site access. The server verifies the Firebase ID token on each protected API request. The application requires no email allowlist or Google group setting. Manage any restrictions on Google sign-in in your Google/Firebase configuration.
+Production inventory access requires a verified Google sign-in and an explicitly approved Firebase user ID (UID). Set the server-only environment variable `INVENTORY_ALLOWED_UIDS` to the comma-separated UIDs of approved users from Firebase Authentication → Users. Do not prefix it with `VITE_` or commit the real UID list. Production refuses to start if the list is missing or malformed.
+
+- Keep Google as the only enabled Firebase sign-in provider.
+- In Firebase Authentication → Settings → User actions, disable self-service account creation. Keep approved existing accounts registered. Have an administrator provision and verify each new user's Google identity before adding its Firebase UID to the server allowlist.
+- In Google Auth Platform → Audience, use Internal if the project belongs to the company Google Workspace organization and every intended user belongs to it. The API allowlist remains necessary regardless of the OAuth audience.
+- Restrict Firebase authorized domains to the active application and required Firebase auth domains.
+- To remove access, remove the UID from the runtime allowlist and restart the service. Disable the Firebase user and revoke their refresh tokens if immediate account offboarding is needed. Verify approved and denied users on the deployed site after changes.
+
+Run `npm test` to exercise the authorization behavior against in-memory fixtures. Development continues to use the loopback-only test database configuration.
 
 ## Search behavior
 

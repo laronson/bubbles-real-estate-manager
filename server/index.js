@@ -5,7 +5,7 @@ import { initializeApp } from 'firebase-admin/app'
 import { getAuth } from 'firebase-admin/auth'
 import { MongoClient } from 'mongodb'
 import { createApp } from './app.js'
-import { requireInventoryAccess } from './auth.js'
+import { parseAllowedInventoryUids, requireInventoryAccess } from './auth.js'
 
 const mode = process.env.NODE_ENV ?? 'development'
 if (!['development', 'test', 'production'].includes(mode)) {
@@ -21,7 +21,7 @@ if (!isProduction) {
 }
 
 const requiredSettings = ['MONGODB_URI', 'MONGODB_DATABASE']
-if (isProduction) requiredSettings.push('VITE_FIREBASE_PROJECT_ID', 'VITE_FIREBASE_API_KEY')
+if (isProduction) requiredSettings.push('VITE_FIREBASE_PROJECT_ID', 'VITE_FIREBASE_API_KEY', 'INVENTORY_ALLOWED_UIDS')
 const missingSettings = requiredSettings.filter(key => !config[key]?.trim())
 if (missingSettings.length) {
   const source = isProduction ? 'the production environment' : '.env.development'
@@ -38,8 +38,9 @@ if (!isProduction && !databaseName.endsWith('_test')) {
 const client = new MongoClient(config.MONGODB_URI.trim(), { serverSelectionTimeoutMS: 5000 })
 const appOptions = {}
 if (isProduction) {
+  const allowedUids = parseAllowedInventoryUids(config.INVENTORY_ALLOWED_UIDS)
   const auth = getAuth(initializeApp({ projectId: config.VITE_FIREBASE_PROJECT_ID.trim() }))
-  appOptions.authorize = requireInventoryAccess(token => auth.verifyIdToken(token))
+  appOptions.authorize = requireInventoryAccess(token => auth.verifyIdToken(token), allowedUids)
   appOptions.staticDirectory = fileURLToPath(new URL('../dist-production/', import.meta.url))
 }
 
