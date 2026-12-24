@@ -17,7 +17,7 @@ import { usePhoneLayout } from './phone.js'
 import '@ui-sdk/core/web.css'
 import './styles.css'
 import { ReceiptsPage } from './receipts.jsx'
-import { confirmLeave } from './unsaved-changes.js'
+import { confirmLeave, UnsavedChangesDialog } from './unsaved-changes.jsx'
 
 const newAttribute = Symbol('new attribute')
 const lastSearchKey = 'last-inventory-search'
@@ -482,8 +482,8 @@ const pathname = window.location.pathname.replace(/\/$/, '') || '/'
 const pages = { '/': <SearchPage />, '/contacts': <ContactsPage />, '/receipts': <ReceiptsPage />, '/record': <RecordPage /> }
 const page = pages[pathname] ?? pages['/']
 
-function goBack() {
-  if (!confirmLeave()) return
+async function goBack() {
+  if (!await confirmLeave()) return
   const previous = document.referrer ? new URL(document.referrer) : null
   // Firebase's sign-in page is on this domain too, and going back to it would restart sign-in.
   const inApp = previous?.origin === window.location.origin && !previous.pathname.startsWith('/__/')
@@ -491,15 +491,19 @@ function goBack() {
   else window.location.assign('/')
 }
 
+async function refresh() {
+  if (await confirmLeave()) window.location.reload()
+}
+
 function HeaderActions() {
   return (
     <div className="header-actions">
       {page !== pages['/'] && (
-        <Button className="header-button" aria-label="Back" onClick={goBack}>
+        <Button className="header-button" aria-label="Back" onClick={() => { goBack() }}>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>
         </Button>
       )}
-      <Button className="header-button" aria-label="Refresh" onClick={() => confirmLeave() && window.location.reload()}>
+      <Button className="header-button" aria-label="Refresh" onClick={() => { refresh() }}>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12a7 7 0 1 1-2.05-4.95L19 9.1M19 4.5v4.6h-4.6" /></svg>
       </Button>
     </div>
@@ -510,7 +514,7 @@ function Account({ account, onSignedOut }) {
   const [error, setError] = useState('')
 
   async function signOut() {
-    if (!confirmLeave()) return
+    if (!await confirmLeave()) return
     setError('')
     try {
       await account.signOut()
@@ -571,6 +575,7 @@ function App() {
           </Suspense>
         ) : page}
       </main>
+      <UnsavedChangesDialog />
     </>
   )
 }

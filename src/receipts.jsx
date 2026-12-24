@@ -3,7 +3,7 @@ import { Button } from '@ui-sdk/react/button'
 import { request, useResource } from './api.js'
 import { buildingLabel, PropertySelect, recordHref } from './inventory-ui.jsx'
 import { usePhoneLayout } from './phone.js'
-import { useUnsavedChangesWarning } from './unsaved-changes.js'
+import { useUnsavedChangesWarning } from './unsaved-changes.jsx'
 import './receipts.css'
 
 const reviewMessage = 'Choose a new assignment to resolve the existing links.'
@@ -42,7 +42,7 @@ export function ReceiptsPage() {
   ]
 
   useUnsavedChangesWarning(drafts.size
-    ? `Leave without saving ${drafts.size} changed ${drafts.size === 1 ? 'receipt' : 'receipts'}?`
+    ? `Changes to ${drafts.size} ${drafts.size === 1 ? 'receipt' : 'receipts'} will be lost.`
     : '')
 
   function edit(receipt, assignment) {

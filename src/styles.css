@@ -328,6 +328,8 @@ pre { margin: 0; white-space: pre-wrap; font-size: 0.9375rem; }
   overflow-wrap: anywhere;
 }
 .nav-account p:not(.error) { color: var(--muted); }
+.unsaved-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0.5rem; }
+.unsaved-actions button { flex: 1; height: 44px; font-size: 1rem; }
 .contact-filters { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; padding: 1rem; }
 .inventory-table-scroll { overflow-x: auto; }
 .inventory-table { width: 100%; border-collapse: collapse; text-align: left; }
