@@ -1,4 +1,4 @@
-import { lazy, Suspense, useLayoutEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { Button } from '@ui-sdk/react/button'
 import { DatePicker, DatePickerContent, DatePickerInput, DatePickerTrigger } from '@ui-sdk/react/date-picker'
@@ -13,11 +13,14 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@ui-sdk/react/tooltip'
 import { productionBuild, request, useResource } from './api.js'
 import { buildingLabel, PropertySelect, recordHref } from './inventory-ui.jsx'
 import { LoadingStatus } from './loading-status.jsx'
+import { usePhoneLayout } from './phone.js'
 import '@ui-sdk/core/web.css'
 import './styles.css'
 import { ReceiptsPage } from './receipts.jsx'
+import { confirmLeave, UnsavedChangesDialog } from './unsaved-changes.jsx'
 
 const newAttribute = Symbol('new attribute')
+const lastSearchKey = 'last-inventory-search'
 const FirebaseAccess = productionBuild ? lazy(() => import('./firebase.jsx')) : null
 
 function Mark() {
@@ -55,7 +58,7 @@ function ScrollableRows({ as: List, label, className = '', visibleRowLimit = 5, 
   return (
     <ScrollArea className="row-scroll-area" type="auto">
       <ScrollAreaViewport ref={viewportRef} className={canScroll ? 'scrollable-rows' : undefined}
-        role={canScroll ? 'region' : undefined} aria-label={canScroll ? label : undefined}
+        role={canScroll ? 'region' : 'group'} aria-label={label}
         tabIndex={canScroll ? 0 : undefined}>
         <ScrollAreaContent ref={listRef} render={<List />} className={className}>
           {children}
@@ -66,29 +69,45 @@ function ScrollableRows({ as: List, label, className = '', visibleRowLimit = 5, 
   )
 }
 
+function CollectionList({ collection, items }) {
+  const phone = usePhoneLayout()
+  const [expanded, setExpanded] = useState(false)
+  const canExpand = phone && items.length > 5
+  const visibleItems = canExpand && !expanded ? items.slice(0, 5) : items
+  return (
+    <section className="panel collection">
+      <h3>{collection}<small>{items.length}</small></h3>
+      <ScrollableRows as="ul" label={collection} visibleRowLimit={phone ? Infinity : 5}>
+        {visibleItems.map(item => (
+          <li key={item.bsonId ?? item.id}>
+            <Button render={<a href={recordHref(collection, item)} />}>{item.description ?? item.id}</Button>
+          </li>
+        ))}
+      </ScrollableRows>
+      {canExpand && (
+        <Button className="collection-toggle" aria-expanded={expanded}
+          onClick={() => setExpanded(current => !current)}>
+          {expanded ? 'Show fewer' : `Show all ${items.length}`}{' '}
+          <span className="visually-hidden">{collection}</span>
+        </Button>
+      )}
+    </section>
+  )
+}
+
 function CollectionLists({ groups }) {
   return (
     <div className="collections">
-      {groups.map(({ collection, items }) => (
-        <section className="panel collection" key={collection}>
-          <h3>{collection}<small>{items.length}</small></h3>
-          <ScrollableRows as="ul" label={collection}>
-            {items.map(item => (
-              <li key={item.bsonId ?? item.id}>
-                <Button render={<a href={recordHref(collection, item)} />}>{item.description ?? item.id}</Button>
-              </li>
-            ))}
-          </ScrollableRows>
-        </section>
-      ))}
+      {groups.map(({ collection, items }) => <CollectionList key={collection} collection={collection} items={items} />)}
     </div>
   )
 }
 
 function SearchPage() {
   const buildings = useResource('/api/buildings')
-  const [selectedBuildingId, setSelectedBuildingId] = useState(null)
-  const [unitId, setUnitId] = useState('')
+  const [linkedSearch] = useState(() => new URLSearchParams(window.location.search))
+  const [selectedBuildingId, setSelectedBuildingId] = useState(linkedSearch.get('building'))
+  const [unitId, setUnitId] = useState(linkedSearch.get('unit') ?? '')
   const [results, setResults] = useState(null)
   const buildingKey = item => item.bsonId ?? JSON.stringify(item._id)
   const unitKey = item => item.bsonId ?? JSON.stringify(item.id)
@@ -106,10 +125,18 @@ function SearchPage() {
     label: item.label,
   }))]
 
+  useEffect(() => {
+    if (buildings.data && linkedSearch.has('building')) search()
+  }, [buildings.data])
+
   async function search(event) {
-    event.preventDefault()
+    event?.preventDefault()
     if (!buildingId || results?.loading) return
     setResults({ loading: true })
+    const pageQuery = new URLSearchParams({ building: buildingId })
+    if (unit) pageQuery.set('unit', unitId)
+    window.history.replaceState(null, '', `/?${pageQuery}`)
+    sessionStorage.setItem(lastSearchKey, `/?${pageQuery}`)
     try {
       const query = new URLSearchParams({ buildingId: String(building._id) })
       if (building.bsonId) query.set('buildingBsonId', building.bsonId)
@@ -226,7 +253,7 @@ function RecordFieldEditor({ name, editText, date, recordUrl, onSave, onCancel }
             </DatePicker>
           ) : (
             <Textarea placeholder={adding ? 'Attribute value' : undefined} value={draft}
-              rows={editText?.includes('\n') ? 5 : 1} autoFocus={!adding} readOnly={saving}
+              rows={1} autoResize autoFocus={!adding} readOnly={saving}
               onValueChange={setDraft} />
           )}
         </Field>
@@ -288,6 +315,7 @@ function RelatedRecords() {
 }
 
 function RecordPage() {
+  const phone = usePhoneLayout()
   const query = new URLSearchParams(window.location.search)
   const collection = query.get('collection')
   const recordUrl = `/api/record?${query}`
@@ -308,7 +336,7 @@ function RecordPage() {
 
   return (
     <>
-      <Button className="back" render={<a href="/" />}>Browse inventory</Button>
+      <Button className="back" render={<a href={sessionStorage.getItem(lastSearchKey) ?? '/'} />}>Browse inventory</Button>
       <section className="intro">
         <h1>{data ? (savedFields.description?.value ?? data.description ?? query.get('id')) : 'Record details'}</h1>
         {collection && <p>{collection}</p>}
@@ -322,7 +350,7 @@ function RecordPage() {
               disabled={editingField !== null} onClick={() => setEditingField(newAttribute)}>+</AttributeButton>
           </div>
           <div className="panel">
-            <ScrollableRows as="dl" label="Record fields" className="fields" visibleRowLimit={10}>
+            <ScrollableRows as="dl" label="Record fields" className="fields" visibleRowLimit={phone ? Infinity : 10}>
               {[...new Set([...Object.keys(data), ...Object.keys(savedFields)])].map(name => {
                 const saved = Object.hasOwn(savedFields, name) ? savedFields[name] : null
                 const initialText = Object.hasOwn(record.editableFields, name) ? record.editableFields[name] : undefined
@@ -351,7 +379,36 @@ function RecordPage() {
   )
 }
 
+function contactName(contact) {
+  return contact.name || contact.description || contact.id
+}
+
+function PhoneLink({ contact: { phone, extension }, children }) {
+  return <a href={`tel:${phone}${extension ? `;ext=${extension}` : ''}`}>{children}{phone}{extension && ` ext. ${extension}`}</a>
+}
+
+function ContactCards({ contacts }) {
+  return (
+    <ul className="cards" aria-label="Contacts">
+      {contacts.map(contact => (
+        <li className="panel card" key={contact.bsonId ?? contact.id}>
+          <h2><a href={recordHref('contacts', contact)}>{contactName(contact)}</a></h2>
+          {contact.roles?.length > 0 && <p>{contact.roles.join(', ')}</p>}
+          {contact.organization && <p>{contact.organization}</p>}
+          {(contact.phone || contact.email) && (
+            <div className="contact-links">
+              {contact.phone && <PhoneLink contact={contact}><span>Phone</span></PhoneLink>}
+              {contact.email && <a href={`mailto:${contact.email}`}><span>Email</span>{contact.email}</a>}
+            </div>
+          )}
+        </li>
+      ))}
+    </ul>
+  )
+}
+
 function ContactsPage() {
+  const phone = usePhoneLayout()
   const { data: contacts, error, loading } = useResource('/api/contacts')
   const [nameQuery, setNameQuery] = useState('')
   const [selectedRole, setSelectedRole] = useState('')
@@ -363,10 +420,11 @@ function ContactsPage() {
     ...roles.map(role => ({ value: role, label: role })),
   ]
   const matchingContacts = (contacts ?? []).filter(contact => {
-    const name = contact.name || contact.description || contact.id
-    return name.toLocaleLowerCase().includes(nameQuery.trim().toLocaleLowerCase()) &&
+    return contactName(contact).toLocaleLowerCase().includes(nameQuery.trim().toLocaleLowerCase()) &&
       (!selectedRole || (contact.roles ?? []).includes(selectedRole))
   })
+
+  const emptyMessage = contacts?.length ? 'No contacts match these filters.' : 'No contacts found.'
 
   return (
     <>
@@ -383,35 +441,37 @@ function ContactsPage() {
       {error && <p role="alert" className="error">{error}</p>}
       {contacts && (
         <>
-          <p role="status">{matchingContacts.length} {matchingContacts.length === 1 ? 'contact' : 'contacts'}</p>
-          <div className="panel inventory-table-scroll" role="region" aria-label="Contacts table" tabIndex={0}>
-            <table className="inventory-table">
-              <caption className="visually-hidden">Contacts matching name and role filters</caption>
-              <thead><tr><th scope="col">Name</th><th scope="col">Role</th><th scope="col">Organization</th><th scope="col">Email</th><th scope="col">Phone</th></tr></thead>
-              <tbody>
-                {matchingContacts.map(contact => (
-                  <tr key={contact.bsonId ?? contact.id}>
-                    <th scope="row">
-                      <a className="contact-name" href={recordHref('contacts', contact)}>
-                        {contact.name || contact.description || contact.id}
-                      </a>
-                    </th>
-                    <td>{contact.roles?.join(', ') || '—'}</td>
-                    <td>{contact.organization || '—'}</td>
-                    <td>{contact.email ? <a href={`mailto:${contact.email}`}>{contact.email}</a> : '—'}</td>
-                    <td>{contact.phone ? (
-                      <a href={`tel:${contact.phone}${contact.extension ? `;ext=${contact.extension}` : ''}`}>
-                        {contact.phone}{contact.extension && ` ext. ${contact.extension}`}
-                      </a>
-                    ) : '—'}</td>
-                  </tr>
-                ))}
-                {matchingContacts.length === 0 && (
-                  <tr><td colSpan={5}>{contacts.length ? 'No contacts match these filters.' : 'No contacts found.'}</td></tr>
-                )}
-              </tbody>
-            </table>
-          </div>
+          <p className="contact-count" role="status">{matchingContacts.length} {matchingContacts.length === 1 ? 'contact' : 'contacts'}</p>
+          {phone ? (
+            matchingContacts.length
+              ? <ContactCards contacts={matchingContacts} />
+              : <p className="panel feedback">{emptyMessage}</p>
+          ) : (
+            <div className="panel inventory-table-scroll" role="region" aria-label="Contacts table" tabIndex={0}>
+              <table className="inventory-table">
+                <caption className="visually-hidden">Contacts matching name and role filters</caption>
+                <thead><tr><th scope="col">Name</th><th scope="col">Role</th><th scope="col">Organization</th><th scope="col">Email</th><th scope="col">Phone</th></tr></thead>
+                <tbody>
+                  {matchingContacts.map(contact => (
+                    <tr key={contact.bsonId ?? contact.id}>
+                      <th scope="row">
+                        <a className="contact-name" href={recordHref('contacts', contact)}>
+                          {contactName(contact)}
+                        </a>
+                      </th>
+                      <td>{contact.roles?.join(', ') || '—'}</td>
+                      <td>{contact.organization || '—'}</td>
+                      <td>{contact.email ? <a href={`mailto:${contact.email}`}>{contact.email}</a> : '—'}</td>
+                      <td>{contact.phone ? <PhoneLink contact={contact} /> : '—'}</td>
+                    </tr>
+                  ))}
+                  {matchingContacts.length === 0 && (
+                    <tr><td colSpan={5}>{emptyMessage}</td></tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+          )}
         </>
       )}
     </>
@@ -422,10 +482,62 @@ const pathname = window.location.pathname.replace(/\/$/, '') || '/'
 const pages = { '/': <SearchPage />, '/contacts': <ContactsPage />, '/receipts': <ReceiptsPage />, '/record': <RecordPage /> }
 const page = pages[pathname] ?? pages['/']
 
-function Navigation() {
+async function goBack() {
+  if (!await confirmLeave()) return
+  const previous = document.referrer ? new URL(document.referrer) : null
+  // Firebase's sign-in page is on this domain too, and going back to it would restart sign-in.
+  const inApp = previous?.origin === window.location.origin && !previous.pathname.startsWith('/__/')
+  if (inApp && window.history.length > 1) window.history.back()
+  else window.location.assign('/')
+}
+
+async function refresh() {
+  if (await confirmLeave()) window.location.reload()
+}
+
+function HeaderActions() {
   return (
-    <Drawer side="left" preventEdgeSwipe>
-      <DrawerTrigger className="nav-trigger" aria-label="Open navigation">
+    <div className="header-actions">
+      {page !== pages['/'] && (
+        <Button className="header-button" aria-label="Back" onClick={() => { goBack() }}>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>
+        </Button>
+      )}
+      <Button className="header-button" aria-label="Refresh" onClick={() => { refresh() }}>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12a7 7 0 1 1-2.05-4.95L19 9.1M19 4.5v4.6h-4.6" /></svg>
+      </Button>
+    </div>
+  )
+}
+
+function Account({ account, onSignedOut }) {
+  const [error, setError] = useState('')
+
+  async function signOut() {
+    if (!await confirmLeave()) return
+    setError('')
+    try {
+      await account.signOut()
+      onSignedOut()
+    } catch {
+      setError('Could not sign out. Try again.')
+    }
+  }
+
+  return (
+    <div className="nav-account">
+      <p>{account.email}</p>
+      {error && <p className="error" role="alert">{error}</p>}
+      <Button onClick={signOut} pendingAnnouncement="Signing out">Sign out</Button>
+    </div>
+  )
+}
+
+function Navigation({ account }) {
+  const [open, setOpen] = useState(false)
+  return (
+    <Drawer side="left" preventEdgeSwipe open={open} onOpenChange={setOpen}>
+      <DrawerTrigger className="header-button nav-trigger" aria-label="Open navigation">
         <span aria-hidden="true"><i /><i /><i /></span>
       </DrawerTrigger>
       <DrawerBackdrop />
@@ -439,25 +551,34 @@ function Navigation() {
           <a href="/contacts" aria-current={pathname === '/contacts' ? 'page' : undefined}>Contacts</a>
           <a href="/receipts" aria-current={pathname === '/receipts' ? 'page' : undefined}>Receipts</a>
         </nav>
+        {account && <Account account={account} onSignedOut={() => setOpen(false)} />}
       </DrawerContent>
     </Drawer>
   )
 }
 
-createRoot(document.getElementById('root')).render(
-  <>
-    <header>
-      <div className="shell site-bar">
-        <Navigation />
-        <Button className="brand" render={<a href="/" />}><Mark />Property Inventory</Button>
-      </div>
-    </header>
-    <main className="shell">
-      {productionBuild ? (
-        <Suspense fallback={<LoadingStatus>Loading sign-in…</LoadingStatus>}>
-          <FirebaseAccess>{page}</FirebaseAccess>
-        </Suspense>
-      ) : page}
-    </main>
-  </>,
-)
+function App() {
+  const [account, setAccount] = useState(null)
+  return (
+    <>
+      <header>
+        <div className="shell site-bar">
+          <Navigation account={account} />
+          <Button className="brand" render={<a href="/" />}><Mark /><span>Property Inventory</span></Button>
+          <HeaderActions />
+        </div>
+      </header>
+      <main className="shell">
+        {productionBuild ? (
+          <Suspense fallback={<LoadingStatus>Loading sign-in…</LoadingStatus>}>
+            <FirebaseAccess onAccountChange={setAccount}>{page}</FirebaseAccess>
+          </Suspense>
+        ) : page}
+      </main>
+      <UnsavedChangesDialog />
+    </>
+  )
+}
+
+export const root = createRoot(document.getElementById('root'))
+root.render(<App />)

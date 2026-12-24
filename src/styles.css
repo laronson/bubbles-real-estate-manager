@@ -22,6 +22,9 @@
   --ui-ring: #29896b;
   --ui-ring-border: #29896b;
   --ui-radius: 0.5rem;
+  --header-padding: 0.95rem;
+  --header-height: calc(44px + 2 * var(--header-padding) + env(safe-area-inset-top));
+  scroll-padding-top: var(--header-height);
 }
 
 * { box-sizing: border-box; }
@@ -61,7 +64,14 @@ body::before {
 /* Overlays open above that strip, so the menu and its backdrop carry their own. */
 .nav-drawer, [data-slot="drawer-backdrop"] { border-top: env(safe-area-inset-top) solid #18362e; }
 header, main { padding-inline: env(safe-area-inset-left) env(safe-area-inset-right); }
-header { background: #18362e; color: #fff; padding-block: calc(0.95rem + env(safe-area-inset-top)) 0.95rem; }
+header {
+  position: sticky;
+  z-index: 10;
+  top: 0;
+  background: #18362e;
+  color: #fff;
+  padding-block: calc(var(--header-padding) + env(safe-area-inset-top)) var(--header-padding);
+}
 .brand {
   display: inline-flex;
   align-items: center;
@@ -87,7 +97,7 @@ header { background: #18362e; color: #fff; padding-block: calc(0.95rem + env(saf
 .mark i:nth-child(2) { height: 16px; }
 .mark i:nth-child(3) { height: 12px; }
 
-main { padding-block: clamp(2rem, 6vw, 4.5rem) 4rem; }
+main { padding-block: clamp(2rem, 6vw, 4.5rem) calc(4rem + env(safe-area-inset-bottom)); }
 .intro { margin-bottom: 2rem; }
 h1, h2, h3, p { margin: 0; }
 h1 { font-size: clamp(2.05rem, 5vw, 3.5rem); letter-spacing: -0.05em; line-height: 1.1; overflow-wrap: anywhere; }
@@ -181,6 +191,20 @@ h1 { font-size: clamp(2.05rem, 5vw, 3.5rem); letter-spacing: -0.05em; line-heigh
 .collection .scrollable-rows a { padding-inline-end: 1.625rem; }
 .collection a:hover { background: #f0f7f3; text-decoration: underline; }
 .collection a:focus-visible { outline-offset: -3px; }
+.collection-toggle {
+  width: 100%;
+  height: 48px;
+  border-radius: 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+  background: transparent;
+  color: var(--accent);
+  font: inherit;
+  font-weight: 650;
+  cursor: pointer;
+}
+[data-slot="button"].collection-toggle:hover:enabled { background: #f0f7f3; }
+.collection-toggle:focus-visible { outline-offset: -3px; }
 .feedback, .error { margin-top: 0.9rem; padding: 0.85rem 1rem; }
 .loading-progress { width: min(100%, 20rem); }
 .error { border: 1px solid #eac7c1; border-radius: 0.5rem; background: #fff5f3; color: #8b2d23; }
@@ -221,9 +245,17 @@ h1 { font-size: clamp(2.05rem, 5vw, 3.5rem); letter-spacing: -0.05em; line-heigh
   background: #fafcfb;
   font: inherit;
 }
-.field-editor [data-slot="textarea"] { resize: vertical; }
+.field-editor [data-slot="textarea"] { max-height: 60dvh; resize: vertical; }
 .field-editor [data-slot="date-picker"] { width: 100%; }
 .field-editor [data-slot="date-picker-input"] { min-height: 2.25rem; background: #fafcfb; }
+[data-slot="date-picker-content"] > div:has(> [data-slot="calendar-heading"]) {
+  display: flex;
+  grid-column: 1 / -1;
+  align-items: center;
+  justify-content: space-between;
+}
+/* web.css draws these arrows, so hide the text arrows the calendar also renders. */
+[data-slot="calendar-previous"], [data-slot="calendar-next"] { font-size: 0; }
 .field-actions { display: flex; justify-content: flex-end; gap: 0.5rem; }
 .field-edit, .field-save, .field-cancel, .field-add { min-width: 2.25rem; height: 2.25rem; padding-inline: 0.65rem; }
 .field-add { font-size: 1.25rem; line-height: 1; }
@@ -242,10 +274,12 @@ pre { margin: 0; white-space: pre-wrap; font-size: 0.9375rem; }
 }
 
 .site-bar, .nav-heading { display: flex; align-items: center; gap: 1rem; }
-.nav-trigger {
+.header-button {
   display: grid;
+  flex: none;
   place-items: center;
   width: 44px;
+  min-width: 44px;
   height: 44px;
   padding: 0;
   background: transparent;
@@ -253,6 +287,22 @@ pre { margin: 0; white-space: pre-wrap; font-size: 0.9375rem; }
   border-radius: var(--ui-radius);
   color: white;
   cursor: pointer;
+}
+.header-button svg {
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.brand { min-width: 0; }
+.brand .mark { flex: none; }
+.brand > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.header-actions { display: none; gap: 0.5rem; margin-inline-start: auto; }
+@media (max-width: 750px), (pointer: coarse) and (max-height: 500px), (display-mode: standalone) {
+  .header-actions { display: flex; }
 }
 .nav-trigger span { display: grid; gap: 4px; }
 .nav-trigger i { width: 19px; height: 2px; background: currentColor; }
@@ -265,9 +315,21 @@ pre { margin: 0; white-space: pre-wrap; font-size: 0.9375rem; }
 }
 .nav-heading { justify-content: space-between; margin-bottom: 1.25rem; }
 .nav-drawer nav { display: grid; gap: 0.25rem; }
-.nav-drawer nav a { padding: 0.7rem 0.85rem; border-radius: var(--ui-radius); text-decoration: none; }
+.nav-heading button { min-width: 44px; min-height: 44px; }
+.nav-drawer nav a { display: flex; align-items: center; min-height: 44px; padding: 0.7rem 0.85rem; border-radius: var(--ui-radius); text-decoration: none; }
 .nav-drawer nav a:hover { text-decoration: underline; }
 .nav-drawer nav a[aria-current] { background: var(--ui-muted); font-weight: 650; }
+.nav-account {
+  display: grid;
+  gap: 0.75rem;
+  margin-top: 1.25rem;
+  padding-top: 1.25rem;
+  border-top: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.nav-account p:not(.error) { color: var(--muted); }
+.unsaved-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0.5rem; }
+.unsaved-actions button { flex: 1; height: 44px; font-size: 1rem; }
 .contact-filters { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; padding: 1rem; }
 .inventory-table-scroll { overflow-x: auto; }
 .inventory-table { width: 100%; border-collapse: collapse; text-align: left; }
@@ -276,6 +338,30 @@ pre { margin: 0; white-space: pre-wrap; font-size: 0.9375rem; }
 .inventory-table tr + tr, .inventory-table tbody { border-top: 1px solid var(--line); }
 .inventory-table td { overflow-wrap: anywhere; min-width: 9rem; }
 .contact-name { font-weight: 650; }
-@media (max-width: 600px) {
+.contact-count { margin-block: 1rem 0.5rem; }
+.cards { display: grid; gap: 0.75rem; margin: 0; padding: 0; list-style: none; }
+.card { padding: 1rem; overflow-wrap: anywhere; }
+.card h2 { font-size: 1.0625rem; line-height: 1.35; }
+.card h2 a { display: flex; align-items: center; min-height: 44px; margin-block: -0.5rem 0; }
+.card p { color: var(--muted); }
+.contact-links { display: grid; margin-top: 0.5rem; }
+.contact-links a {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  min-height: 48px;
+  border-top: 1px solid var(--line);
+}
+.contact-links a:last-child { margin-bottom: -0.5rem; }
+.contact-links span { flex: 0 0 3.25rem; color: var(--muted); }
+@media (max-width: 750px), (pointer: coarse) and (max-height: 500px) {
+  :root { --header-padding: 0.5rem; }
+  .site-bar { gap: 0.75rem; }
+  .back { display: inline-flex; align-items: center; min-height: 44px; margin-bottom: 0.25rem; }
+  .field-edit, .field-save, .field-cancel, .field-add { min-width: 44px; height: 44px; }
+  .field-editor [data-slot="textarea"], .field-add-row [data-slot="input"],
+  .field-editor [data-slot="date-picker-input"] { min-height: 44px; padding-block: 0.6rem; }
+  .field-editor [data-slot="date-picker-trigger"], [data-slot="calendar-previous"], [data-slot="calendar-next"] { width: 44px; height: 44px; }
   .contact-filters { grid-template-columns: 1fr; }
+  .contact-filters [data-slot="input"] { min-height: 48px; }
 }

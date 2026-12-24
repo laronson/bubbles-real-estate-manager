@@ -39,8 +39,10 @@ const client = new MongoClient(config.MONGODB_URI.trim(), { serverSelectionTimeo
 const appOptions = {}
 if (isProduction) {
   const allowedUids = parseAllowedInventoryUids(config.INVENTORY_ALLOWED_UIDS)
-  const auth = getAuth(initializeApp({ projectId: config.VITE_FIREBASE_PROJECT_ID.trim() }))
+  const projectId = config.VITE_FIREBASE_PROJECT_ID.trim()
+  const auth = getAuth(initializeApp({ projectId }))
   appOptions.authorize = requireInventoryAccess(token => auth.verifyIdToken(token), allowedUids)
+  appOptions.firebaseAuthOrigin = `https://${projectId}.firebaseapp.com`
   appOptions.staticDirectory = fileURLToPath(new URL('../dist-production/', import.meta.url))
 }
 
