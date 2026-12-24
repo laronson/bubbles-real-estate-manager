@@ -67,15 +67,13 @@
 .receipt-table .property-select [data-slot="select-trigger"] { font-size: 0.9375rem; }
 .receipt-edited { background: #f1f8f4; }
 .receipt-review { display: block; margin-top: 0.3rem; color: var(--muted); font-weight: 400; }
-.receipt-mobile-details { display: none; }
-@media (max-width: 750px) {
-  .receipt-table { table-layout: fixed; }
-  .receipt-table th, .receipt-table td { padding: 0.65rem 0.4rem; overflow-wrap: anywhere; }
-  .receipt-table th:nth-child(1) { width: 28%; }
-  .receipt-table th:nth-child(4) { width: 13%; }
-  .receipt-table th:nth-child(5) { width: 31%; }
-  .receipt-table th:nth-child(6) { width: 28%; }
-  .receipt-table :is(th, td):is(:nth-child(2), :nth-child(3)):not([colspan]) { display: none; }
-  .receipt-table .property-select [data-slot="select-trigger"] { padding-inline: 0.4rem; gap: 0.25rem; font-size: 0.875rem; }
-  .receipt-mobile-details { display: grid; margin-top: 0.3rem; color: var(--muted); font-weight: 400; }
+.receipt-summary { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.25rem 1rem; }
+.card .property-select { margin-top: 0.75rem; }
+.card .property-select [data-slot="select-trigger"] { height: auto; min-height: 3rem; padding-block: 0.5rem; }
+.card .property-select [data-slot="select-value"] { white-space: normal; text-align: start; }
+.receipt-open {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  margin-block: 0.25rem -0.5rem;
 }

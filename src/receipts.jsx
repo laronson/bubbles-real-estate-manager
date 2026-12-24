@@ -2,14 +2,27 @@ import { useRef, useState } from 'react'
 import { Button } from '@ui-sdk/react/button'
 import { request, useResource } from './api.js'
 import { buildingLabel, PropertySelect, recordHref } from './inventory-ui.jsx'
+import { usePhoneLayout } from './phone.js'
+import { useUnsavedChangesWarning } from './unsaved-changes.js'
 import './receipts.css'
+
+const reviewMessage = 'Choose a new assignment to resolve the existing links.'
 
 function receiptAmount({ amount, currency }) {
   const value = amount?.$numberDecimal ?? amount?.$numberDouble ?? amount?.$numberInt ?? amount?.$numberLong ?? amount
   return typeof value === 'string' || typeof value === 'number' ? [value, currency].filter(Boolean).join(' ') : '—'
 }
 
+function ReceiptLink({ receipt, name, className, fallback = null, children }) {
+  if (typeof receipt.receiptUrl !== 'string' || !/^https?:\/\//i.test(receipt.receiptUrl)) return fallback
+  return (
+    <a className={className} href={receipt.receiptUrl} target="_blank" rel="noopener noreferrer"
+      aria-label={`${children}, ${name} (opens in a new tab)`}>{children}</a>
+  )
+}
+
 export function ReceiptsPage() {
+  const phone = usePhoneLayout()
   const { data, error, loading } = useResource('/api/receipts')
   const [saved, setSaved] = useState(new Map())
   const [drafts, setDrafts] = useState(new Map())
@@ -27,6 +40,10 @@ export function ReceiptsPage() {
     { value: '', label: 'Unassigned' },
     ...buildings.map(building => ({ value: building.id, label: buildingLabel(building, building.id) })),
   ]
+
+  useUnsavedChangesWarning(drafts.size
+    ? `Leave without saving ${drafts.size} changed ${drafts.size === 1 ? 'receipt' : 'receipts'}?`
+    : '')
 
   function edit(receipt, assignment) {
     setSaveError('')
@@ -75,6 +92,38 @@ export function ReceiptsPage() {
     }
   }
 
+  function receiptView(receipt) {
+    const baseline = saved.get(receipt.key) ?? receipt
+    const edited = drafts.has(receipt.key)
+    const { buildingId, unitId } = drafts.get(receipt.key) ?? baseline
+    const building = buildings.find(option => option.id === buildingId)
+    const unitOptions = [
+      { value: '', label: 'Whole building' },
+      ...(building?.units ?? []).map(unit => ({ value: unit.id, label: unit.label || unit.id })),
+    ]
+    const name = receipt.description || receipt.id
+    const controlName = receipt.receiptDate ? `${name}, ${receipt.receiptDate}` : name
+    return {
+      name,
+      controlName,
+      edited,
+      amount: receiptAmount(receipt),
+      needsReview: baseline.assignmentNeedsReview && !edited,
+      buildingSelect: (
+        <PropertySelect hideLabel label={`Building for ${controlName}`} value={buildingId} items={buildingOptions}
+          disabled={saving || !buildings.length} onValueChange={value => {
+            const next = value ?? ''
+            if (next !== buildingId) edit(receipt, { buildingId: next, unitId: '' })
+          }} />
+      ),
+      unitSelect: (
+        <PropertySelect hideLabel label={`Unit for ${controlName}`} value={building ? unitId : null}
+          placeholder="Select a building first" items={unitOptions} disabled={saving || !building?.units.length}
+          onValueChange={value => edit(receipt, { buildingId, unitId: value ?? '' })} />
+      ),
+    }
+  }
+
   return (
     <>
       <section className="intro"><h1>Receipts</h1></section>
@@ -93,62 +142,53 @@ export function ReceiptsPage() {
       {data && (
         <>
           {saveError && <p role="alert" className="error">{saveError}</p>}
-          <div className="panel inventory-table-scroll" role="region" aria-label="Receipts table" tabIndex={0}>
-            <table className="inventory-table receipt-table">
-              <caption className="visually-hidden">Receipt property assignments</caption>
-              <thead><tr><th scope="col">Receipt</th><th scope="col">Date</th><th scope="col">Amount</th><th scope="col">Link</th><th scope="col">Building</th><th scope="col">Unit</th></tr></thead>
-              <tbody>
-                {data.receipts.map(receipt => {
-                  const baseline = saved.get(receipt.key) ?? receipt
-                  const { buildingId, unitId } = drafts.get(receipt.key) ?? baseline
-                  const building = buildings.find(option => option.id === buildingId)
-                  const unitOptions = [
-                    { value: '', label: 'Whole building' },
-                    ...(building?.units ?? []).map(unit => ({ value: unit.id, label: unit.label || unit.id })),
-                  ]
-                  const name = receipt.description || receipt.id
-                  const controlName = receipt.receiptDate ? `${name}, ${receipt.receiptDate}` : name
-                  const amount = receiptAmount(receipt)
-                  const hasReceiptLink = typeof receipt.receiptUrl === 'string' && /^https?:\/\//i.test(receipt.receiptUrl)
-                  return (
-                    <tr key={receipt.key} className={drafts.has(receipt.key) ? 'receipt-edited' : undefined}>
-                      <th scope="row">
-                        <a href={recordHref('receipts', receipt)}>{name}</a>
-                        <small className="receipt-mobile-details">
-                          {receipt.receiptDate && <span>{receipt.receiptDate}</span>}
-                          {amount !== '—' && <span>{amount}</span>}
-                        </small>
-                        {baseline.assignmentNeedsReview && !drafts.has(receipt.key) && (
-                          <small className="receipt-review">Choose a new assignment to resolve the existing links.</small>
-                        )}
-                      </th>
-                      <td>{receipt.receiptDate || '—'}</td>
-                      <td>{amount}</td>
-                      <td>
-                        {hasReceiptLink ? (
-                          <a href={receipt.receiptUrl} target="_blank" rel="noopener noreferrer"
-                            aria-label={`link to receipt for ${controlName} (opens in a new tab)`}>link</a>
-                        ) : '—'}
-                      </td>
-                      <td>
-                        <PropertySelect hideLabel label={`Building for ${controlName}`} value={buildingId} items={buildingOptions}
-                          disabled={saving || !buildings.length} onValueChange={value => {
-                            const next = value ?? ''
-                            if (next !== buildingId) edit(receipt, { buildingId: next, unitId: '' })
-                          }} />
-                      </td>
-                      <td>
-                        <PropertySelect hideLabel label={`Unit for ${controlName}`} value={building ? unitId : null}
-                          placeholder="Select a building first" items={unitOptions} disabled={saving || !building?.units.length}
-                          onValueChange={value => edit(receipt, { buildingId, unitId: value ?? '' })} />
-                      </td>
-                    </tr>
-                  )
-                })}
-                {data.receipts.length === 0 && <tr><td colSpan={6}>No receipts found.</td></tr>}
-              </tbody>
-            </table>
-          </div>
+          {phone ? (
+            <ul className="cards" aria-label="Receipts">
+              {data.receipts.map(receipt => {
+                const { name, controlName, amount, needsReview, edited, buildingSelect, unitSelect } = receiptView(receipt)
+                return (
+                  <li key={receipt.key} className={`panel card${edited ? ' receipt-edited' : ''}`}>
+                    <h2><a href={recordHref('receipts', receipt)}>{name}</a></h2>
+                    <p className="receipt-summary">
+                      <span>{receipt.receiptDate || 'No date'}</span>
+                      <span>{amount === '—' ? 'No amount' : amount}</span>
+                    </p>
+                    {needsReview && <p className="receipt-review">{reviewMessage}</p>}
+                    {buildingSelect}
+                    {unitSelect}
+                    <ReceiptLink className="receipt-open" receipt={receipt} name={controlName}>View receipt</ReceiptLink>
+                  </li>
+                )
+              })}
+            </ul>
+          ) : (
+            <div className="panel inventory-table-scroll" role="region" aria-label="Receipts table" tabIndex={0}>
+              <table className="inventory-table receipt-table">
+                <caption className="visually-hidden">Receipt property assignments</caption>
+                <thead><tr><th scope="col">Receipt</th><th scope="col">Date</th><th scope="col">Amount</th><th scope="col">Link</th><th scope="col">Building</th><th scope="col">Unit</th></tr></thead>
+                <tbody>
+                  {data.receipts.map(receipt => {
+                    const { name, controlName, amount, needsReview, edited, buildingSelect, unitSelect } = receiptView(receipt)
+                    return (
+                      <tr key={receipt.key} className={edited ? 'receipt-edited' : undefined}>
+                        <th scope="row">
+                          <a href={recordHref('receipts', receipt)}>{name}</a>
+                          {needsReview && <small className="receipt-review">{reviewMessage}</small>}
+                        </th>
+                        <td>{receipt.receiptDate || '—'}</td>
+                        <td>{amount}</td>
+                        <td><ReceiptLink receipt={receipt} name={controlName} fallback="—">link</ReceiptLink></td>
+                        <td>{buildingSelect}</td>
+                        <td>{unitSelect}</td>
+                      </tr>
+                    )
+                  })}
+                  {data.receipts.length === 0 && <tr><td colSpan={6}>No receipts found.</td></tr>}
+                </tbody>
+              </table>
+            </div>
+          )}
+          {phone && data.receipts.length === 0 && <p className="panel feedback">No receipts found.</p>}
         </>
       )}
     </>

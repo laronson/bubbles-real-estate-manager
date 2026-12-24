@@ -17,6 +17,7 @@ import { usePhoneLayout } from './phone.js'
 import '@ui-sdk/core/web.css'
 import './styles.css'
 import { ReceiptsPage } from './receipts.jsx'
+import { confirmLeave } from './unsaved-changes.js'
 
 const newAttribute = Symbol('new attribute')
 const lastSearchKey = 'last-inventory-search'
@@ -482,6 +483,7 @@ const pages = { '/': <SearchPage />, '/contacts': <ContactsPage />, '/receipts':
 const page = pages[pathname] ?? pages['/']
 
 function goBack() {
+  if (!confirmLeave()) return
   const previous = document.referrer ? new URL(document.referrer) : null
   // Firebase's sign-in page is on this domain too, and going back to it would restart sign-in.
   const inApp = previous?.origin === window.location.origin && !previous.pathname.startsWith('/__/')
@@ -497,7 +499,7 @@ function HeaderActions() {
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>
         </button>
       )}
-      <button type="button" className="header-button" aria-label="Refresh" onClick={() => window.location.reload()}>
+      <button type="button" className="header-button" aria-label="Refresh" onClick={() => confirmLeave() && window.location.reload()}>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12a7 7 0 1 1-2.05-4.95L19 9.1M19 4.5v4.6h-4.6" /></svg>
       </button>
     </div>
@@ -508,6 +510,7 @@ function Account({ account, onSignedOut }) {
   const [error, setError] = useState('')
 
   async function signOut() {
+    if (!confirmLeave()) return
     setError('')
     try {
       await account.signOut()
