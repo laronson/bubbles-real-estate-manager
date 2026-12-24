@@ -51,6 +51,7 @@ Production inventory access requires a verified Google sign-in and an explicitly
 - Keep Google as the only enabled Firebase sign-in provider.
 - In Firebase Authentication → Settings → User actions, disable self-service account creation. Keep approved existing accounts registered. Have an administrator provision and verify each new user's Google identity before adding its Firebase UID to the server allowlist.
 - In Google Auth Platform → Audience, use Internal if the project belongs to the company Google Workspace organization and every intended user belongs to it. The API allowlist remains necessary regardless of the OAuth audience.
+- Sign-in redirects the whole page to Google, so it also works from an iPhone home screen app. Express passes Firebase's sign-in pages (`/__/auth/`) through the app's own domain. Before deploying to a domain, add `https://<app domain>/__/auth/handler` to the authorized redirect URIs of the Firebase web client in Google Cloud, or sign-in fails with `redirect_uri_mismatch`.
 - Restrict Firebase authorized domains to the active application and required Firebase auth domains.
 - To remove access, remove the UID from the runtime allowlist and restart the service. Disable the Firebase user and revoke their refresh tokens if immediate account offboarding is needed. Verify approved and denied users on the deployed site after changes.
 

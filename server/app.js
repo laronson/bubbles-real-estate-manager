@@ -1,6 +1,7 @@
 import express from 'express'
 import { BSON, Double, Int32, ObjectId } from 'mongodb'
 import { fileURLToPath } from 'node:url'
+import { createFirebaseAuthProxy } from './auth-proxy.js'
 import {
   buildingCollection, endpointKey, findRelationships, idKey, idsByCollection, inventoryTimeZone, oppositeEndpoints,
   propertyOptions, propertyRelationships, recordIdentity, relationshipCollection, serialize, unitCollection,
@@ -107,7 +108,7 @@ function containsChangedIdentifier(previous, next) {
   })
 }
 
-export function createApp(db, { authorize, staticDirectory = dist } = {}) {
+export function createApp(db, { authorize, firebaseAuthOrigin, staticDirectory = dist } = {}) {
   const app = express()
   app.disable('x-powered-by')
   app.use('/api', (_req, res, next) => {
@@ -341,6 +342,7 @@ export function createApp(db, { authorize, staticDirectory = dist } = {}) {
   })
 
   app.use('/api', (_req, res) => res.status(404).json({ error: 'Endpoint not found.' }))
+  if (firebaseAuthOrigin) app.use(createFirebaseAuthProxy(firebaseAuthOrigin))
   app.use(express.static(staticDirectory))
   app.get(['/record', '/contacts', '/receipts'], (_req, res) => res.sendFile('index.html', { root: staticDirectory }))
 

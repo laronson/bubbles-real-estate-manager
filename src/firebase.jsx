@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Button } from '@ui-sdk/react/button'
 import { initializeApp } from 'firebase/app'
-import { getAuth, GoogleAuthProvider, onAuthStateChanged, signInWithPopup, signOut } from 'firebase/auth'
+import { getAuth, getRedirectResult, GoogleAuthProvider, onAuthStateChanged, signInWithRedirect, signOut } from 'firebase/auth'
 import { LoadingStatus } from './loading-status.jsx'
 
 let auth
@@ -10,7 +10,8 @@ function inventoryAuth() {
   const projectId = import.meta.env.VITE_FIREBASE_PROJECT_ID
   const apiKey = import.meta.env.VITE_FIREBASE_API_KEY
   if (!projectId || !apiKey) throw new Error('Could not load sign-in settings.')
-  auth ??= getAuth(initializeApp({ projectId, apiKey, authDomain: `${projectId}.firebaseapp.com` }))
+  // The server passes Firebase's sign-in pages through this domain (server/auth-proxy.js).
+  auth ??= getAuth(initializeApp({ projectId, apiKey, authDomain: window.location.host }))
   return auth
 }
 
@@ -55,6 +56,9 @@ export default function FirebaseAccess({ children }) {
           if (!signal.aborted) setSession({ auth, user, error: error.message })
         }
       })
+      getRedirectResult(auth).catch(() => {
+        if (mounted) setActionError('Could not sign in. Try again.')
+      })
     }).catch(() => {
       if (mounted) setSession({ error: 'Could not start Google sign-in. Reload the page to retry.' })
     })
@@ -74,7 +78,7 @@ export default function FirebaseAccess({ children }) {
       } else {
         const provider = new GoogleAuthProvider()
         provider.setCustomParameters({ prompt: 'select_account' })
-        await signInWithPopup(session.auth, provider)
+        await signInWithRedirect(session.auth, provider)
       }
     } catch {
       setActionError(session.user ? 'Could not sign out. Try again.' : 'Could not sign in. Try again.')
