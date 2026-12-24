@@ -191,6 +191,18 @@ h1 { font-size: clamp(2.05rem, 5vw, 3.5rem); letter-spacing: -0.05em; line-heigh
 .collection .scrollable-rows a { padding-inline-end: 1.625rem; }
 .collection a:hover { background: #f0f7f3; text-decoration: underline; }
 .collection a:focus-visible { outline-offset: -3px; }
+.collection-toggle {
+  width: 100%;
+  min-height: 48px;
+  border: 0;
+  border-top: 1px solid var(--line);
+  background: transparent;
+  color: var(--accent);
+  font: inherit;
+  font-weight: 650;
+  cursor: pointer;
+}
+.collection-toggle:focus-visible { outline-offset: -3px; }
 .feedback, .error { margin-top: 0.9rem; padding: 0.85rem 1rem; }
 .loading-progress { width: min(100%, 20rem); }
 .error { border: 1px solid #eac7c1; border-radius: 0.5rem; background: #fff5f3; color: #8b2d23; }

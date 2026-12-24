@@ -1,4 +1,4 @@
-import { lazy, Suspense, useLayoutEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { Button } from '@ui-sdk/react/button'
 import { DatePicker, DatePickerContent, DatePickerInput, DatePickerTrigger } from '@ui-sdk/react/date-picker'
@@ -13,11 +13,13 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@ui-sdk/react/tooltip'
 import { productionBuild, request, useResource } from './api.js'
 import { buildingLabel, PropertySelect, recordHref } from './inventory-ui.jsx'
 import { LoadingStatus } from './loading-status.jsx'
+import { usePhoneLayout } from './phone.js'
 import '@ui-sdk/core/web.css'
 import './styles.css'
 import { ReceiptsPage } from './receipts.jsx'
 
 const newAttribute = Symbol('new attribute')
+const lastSearchKey = 'last-inventory-search'
 const FirebaseAccess = productionBuild ? lazy(() => import('./firebase.jsx')) : null
 
 function Mark() {
@@ -66,29 +68,45 @@ function ScrollableRows({ as: List, label, className = '', visibleRowLimit = 5, 
   )
 }
 
+function CollectionList({ collection, items }) {
+  const phone = usePhoneLayout()
+  const [expanded, setExpanded] = useState(false)
+  const canExpand = phone && items.length > 5
+  const visibleItems = canExpand && !expanded ? items.slice(0, 5) : items
+  return (
+    <section className="panel collection">
+      <h3>{collection}<small>{items.length}</small></h3>
+      <ScrollableRows as="ul" label={collection} visibleRowLimit={phone ? Infinity : 5}>
+        {visibleItems.map(item => (
+          <li key={item.bsonId ?? item.id}>
+            <Button render={<a href={recordHref(collection, item)} />}>{item.description ?? item.id}</Button>
+          </li>
+        ))}
+      </ScrollableRows>
+      {canExpand && (
+        <button type="button" className="collection-toggle" aria-expanded={expanded}
+          onClick={() => setExpanded(current => !current)}>
+          {expanded ? 'Show fewer' : `Show all ${items.length}`}
+          <span className="visually-hidden"> {collection}</span>
+        </button>
+      )}
+    </section>
+  )
+}
+
 function CollectionLists({ groups }) {
   return (
     <div className="collections">
-      {groups.map(({ collection, items }) => (
-        <section className="panel collection" key={collection}>
-          <h3>{collection}<small>{items.length}</small></h3>
-          <ScrollableRows as="ul" label={collection}>
-            {items.map(item => (
-              <li key={item.bsonId ?? item.id}>
-                <Button render={<a href={recordHref(collection, item)} />}>{item.description ?? item.id}</Button>
-              </li>
-            ))}
-          </ScrollableRows>
-        </section>
-      ))}
+      {groups.map(({ collection, items }) => <CollectionList key={collection} collection={collection} items={items} />)}
     </div>
   )
 }
 
 function SearchPage() {
   const buildings = useResource('/api/buildings')
-  const [selectedBuildingId, setSelectedBuildingId] = useState(null)
-  const [unitId, setUnitId] = useState('')
+  const [linkedSearch] = useState(() => new URLSearchParams(window.location.search))
+  const [selectedBuildingId, setSelectedBuildingId] = useState(linkedSearch.get('building'))
+  const [unitId, setUnitId] = useState(linkedSearch.get('unit') ?? '')
   const [results, setResults] = useState(null)
   const buildingKey = item => item.bsonId ?? JSON.stringify(item._id)
   const unitKey = item => item.bsonId ?? JSON.stringify(item.id)
@@ -106,10 +124,18 @@ function SearchPage() {
     label: item.label,
   }))]
 
+  useEffect(() => {
+    if (buildings.data && linkedSearch.has('building')) search()
+  }, [buildings.data])
+
   async function search(event) {
-    event.preventDefault()
+    event?.preventDefault()
     if (!buildingId || results?.loading) return
     setResults({ loading: true })
+    const pageQuery = new URLSearchParams({ building: buildingId })
+    if (unit) pageQuery.set('unit', unitId)
+    window.history.replaceState(null, '', `/?${pageQuery}`)
+    sessionStorage.setItem(lastSearchKey, `/?${pageQuery}`)
     try {
       const query = new URLSearchParams({ buildingId: String(building._id) })
       if (building.bsonId) query.set('buildingBsonId', building.bsonId)
@@ -308,7 +334,7 @@ function RecordPage() {
 
   return (
     <>
-      <Button className="back" render={<a href="/" />}>Browse inventory</Button>
+      <Button className="back" render={<a href={sessionStorage.getItem(lastSearchKey) ?? '/'} />}>Browse inventory</Button>
       <section className="intro">
         <h1>{data ? (savedFields.description?.value ?? data.description ?? query.get('id')) : 'Record details'}</h1>
         {collection && <p>{collection}</p>}
