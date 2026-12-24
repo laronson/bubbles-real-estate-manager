@@ -378,7 +378,36 @@ function RecordPage() {
   )
 }
 
+function contactName(contact) {
+  return contact.name || contact.description || contact.id
+}
+
+function PhoneLink({ contact: { phone, extension }, children }) {
+  return <a href={`tel:${phone}${extension ? `;ext=${extension}` : ''}`}>{children}{phone}{extension && ` ext. ${extension}`}</a>
+}
+
+function ContactCards({ contacts }) {
+  return (
+    <ul className="cards" aria-label="Contacts">
+      {contacts.map(contact => (
+        <li className="panel card" key={contact.bsonId ?? contact.id}>
+          <h2><a href={recordHref('contacts', contact)}>{contactName(contact)}</a></h2>
+          {contact.roles?.length > 0 && <p>{contact.roles.join(', ')}</p>}
+          {contact.organization && <p>{contact.organization}</p>}
+          {(contact.phone || contact.email) && (
+            <div className="contact-links">
+              {contact.phone && <PhoneLink contact={contact}><span>Phone</span></PhoneLink>}
+              {contact.email && <a href={`mailto:${contact.email}`}><span>Email</span>{contact.email}</a>}
+            </div>
+          )}
+        </li>
+      ))}
+    </ul>
+  )
+}
+
 function ContactsPage() {
+  const phone = usePhoneLayout()
   const { data: contacts, error, loading } = useResource('/api/contacts')
   const [nameQuery, setNameQuery] = useState('')
   const [selectedRole, setSelectedRole] = useState('')
@@ -390,10 +419,11 @@ function ContactsPage() {
     ...roles.map(role => ({ value: role, label: role })),
   ]
   const matchingContacts = (contacts ?? []).filter(contact => {
-    const name = contact.name || contact.description || contact.id
-    return name.toLocaleLowerCase().includes(nameQuery.trim().toLocaleLowerCase()) &&
+    return contactName(contact).toLocaleLowerCase().includes(nameQuery.trim().toLocaleLowerCase()) &&
       (!selectedRole || (contact.roles ?? []).includes(selectedRole))
   })
+
+  const emptyMessage = contacts?.length ? 'No contacts match these filters.' : 'No contacts found.'
 
   return (
     <>
@@ -410,35 +440,37 @@ function ContactsPage() {
       {error && <p role="alert" className="error">{error}</p>}
       {contacts && (
         <>
-          <p role="status">{matchingContacts.length} {matchingContacts.length === 1 ? 'contact' : 'contacts'}</p>
-          <div className="panel inventory-table-scroll" role="region" aria-label="Contacts table" tabIndex={0}>
-            <table className="inventory-table">
-              <caption className="visually-hidden">Contacts matching name and role filters</caption>
-              <thead><tr><th scope="col">Name</th><th scope="col">Role</th><th scope="col">Organization</th><th scope="col">Email</th><th scope="col">Phone</th></tr></thead>
-              <tbody>
-                {matchingContacts.map(contact => (
-                  <tr key={contact.bsonId ?? contact.id}>
-                    <th scope="row">
-                      <a className="contact-name" href={recordHref('contacts', contact)}>
-                        {contact.name || contact.description || contact.id}
-                      </a>
-                    </th>
-                    <td>{contact.roles?.join(', ') || '—'}</td>
-                    <td>{contact.organization || '—'}</td>
-                    <td>{contact.email ? <a href={`mailto:${contact.email}`}>{contact.email}</a> : '—'}</td>
-                    <td>{contact.phone ? (
-                      <a href={`tel:${contact.phone}${contact.extension ? `;ext=${contact.extension}` : ''}`}>
-                        {contact.phone}{contact.extension && ` ext. ${contact.extension}`}
-                      </a>
-                    ) : '—'}</td>
-                  </tr>
-                ))}
-                {matchingContacts.length === 0 && (
-                  <tr><td colSpan={5}>{contacts.length ? 'No contacts match these filters.' : 'No contacts found.'}</td></tr>
-                )}
-              </tbody>
-            </table>
-          </div>
+          <p className="contact-count" role="status">{matchingContacts.length} {matchingContacts.length === 1 ? 'contact' : 'contacts'}</p>
+          {phone ? (
+            matchingContacts.length
+              ? <ContactCards contacts={matchingContacts} />
+              : <p className="panel feedback">{emptyMessage}</p>
+          ) : (
+            <div className="panel inventory-table-scroll" role="region" aria-label="Contacts table" tabIndex={0}>
+              <table className="inventory-table">
+                <caption className="visually-hidden">Contacts matching name and role filters</caption>
+                <thead><tr><th scope="col">Name</th><th scope="col">Role</th><th scope="col">Organization</th><th scope="col">Email</th><th scope="col">Phone</th></tr></thead>
+                <tbody>
+                  {matchingContacts.map(contact => (
+                    <tr key={contact.bsonId ?? contact.id}>
+                      <th scope="row">
+                        <a className="contact-name" href={recordHref('contacts', contact)}>
+                          {contactName(contact)}
+                        </a>
+                      </th>
+                      <td>{contact.roles?.join(', ') || '—'}</td>
+                      <td>{contact.organization || '—'}</td>
+                      <td>{contact.email ? <a href={`mailto:${contact.email}`}>{contact.email}</a> : '—'}</td>
+                      <td>{contact.phone ? <PhoneLink contact={contact} /> : '—'}</td>
+                    </tr>
+                  ))}
+                  {matchingContacts.length === 0 && (
+                    <tr><td colSpan={5}>{emptyMessage}</td></tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+          )}
         </>
       )}
     </>
