@@ -87,8 +87,8 @@ function CollectionList({ collection, items }) {
       {canExpand && (
         <Button className="collection-toggle" aria-expanded={expanded}
           onClick={() => setExpanded(current => !current)}>
-          {expanded ? 'Show fewer' : `Show all ${items.length}`}
-          <span className="visually-hidden"> {collection}</span>
+          {expanded ? 'Show fewer' : `Show all ${items.length}`}{' '}
+          <span className="visually-hidden">{collection}</span>
         </Button>
       )}
     </section>
@@ -580,4 +580,5 @@ function App() {
   )
 }
 
-createRoot(document.getElementById('root')).render(<App />)
+export const root = createRoot(document.getElementById('root'))
+root.render(<App />)

@@ -55,7 +55,7 @@ Production inventory access requires a verified Google sign-in and an explicitly
 - Restrict Firebase authorized domains to the active application and required Firebase auth domains.
 - To remove access, remove the UID from the runtime allowlist and restart the service. Disable the Firebase user and revoke their refresh tokens if immediate account offboarding is needed. Verify approved and denied users on the deployed site after changes.
 
-Run `npm test` to exercise the authorization behavior against in-memory fixtures. Development continues to use the loopback-only test database configuration.
+Run `npm test` to exercise the authorization behavior and the interface against in-memory fixtures. Development continues to use the loopback-only test database configuration.
 
 ## Search behavior
 
