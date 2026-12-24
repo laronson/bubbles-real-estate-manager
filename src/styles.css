@@ -22,6 +22,9 @@
   --ui-ring: #29896b;
   --ui-ring-border: #29896b;
   --ui-radius: 0.5rem;
+  --header-padding: 0.95rem;
+  --header-height: calc(44px + 2 * var(--header-padding) + env(safe-area-inset-top));
+  scroll-padding-top: var(--header-height);
 }
 
 * { box-sizing: border-box; }
@@ -61,7 +64,14 @@ body::before {
 /* Overlays open above that strip, so the menu and its backdrop carry their own. */
 .nav-drawer, [data-slot="drawer-backdrop"] { border-top: env(safe-area-inset-top) solid #18362e; }
 header, main { padding-inline: env(safe-area-inset-left) env(safe-area-inset-right); }
-header { background: #18362e; color: #fff; padding-block: calc(0.95rem + env(safe-area-inset-top)) 0.95rem; }
+header {
+  position: sticky;
+  z-index: 10;
+  top: 0;
+  background: #18362e;
+  color: #fff;
+  padding-block: calc(var(--header-padding) + env(safe-area-inset-top)) var(--header-padding);
+}
 .brand {
   display: inline-flex;
   align-items: center;
@@ -87,7 +97,7 @@ header { background: #18362e; color: #fff; padding-block: calc(0.95rem + env(saf
 .mark i:nth-child(2) { height: 16px; }
 .mark i:nth-child(3) { height: 12px; }
 
-main { padding-block: clamp(2rem, 6vw, 4.5rem) 4rem; }
+main { padding-block: clamp(2rem, 6vw, 4.5rem) calc(4rem + env(safe-area-inset-bottom)); }
 .intro { margin-bottom: 2rem; }
 h1, h2, h3, p { margin: 0; }
 h1 { font-size: clamp(2.05rem, 5vw, 3.5rem); letter-spacing: -0.05em; line-height: 1.1; overflow-wrap: anywhere; }
@@ -242,8 +252,9 @@ pre { margin: 0; white-space: pre-wrap; font-size: 0.9375rem; }
 }
 
 .site-bar, .nav-heading { display: flex; align-items: center; gap: 1rem; }
-.nav-trigger {
+.header-button {
   display: grid;
+  flex: none;
   place-items: center;
   width: 44px;
   height: 44px;
@@ -253,6 +264,22 @@ pre { margin: 0; white-space: pre-wrap; font-size: 0.9375rem; }
   border-radius: var(--ui-radius);
   color: white;
   cursor: pointer;
+}
+.header-button svg {
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.brand { min-width: 0; }
+.brand .mark { flex: none; }
+.brand > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.header-actions { display: none; gap: 0.5rem; margin-inline-start: auto; }
+@media (max-width: 750px), (display-mode: standalone) {
+  .header-actions { display: flex; }
 }
 .nav-trigger span { display: grid; gap: 4px; }
 .nav-trigger i { width: 19px; height: 2px; background: currentColor; }
@@ -265,7 +292,8 @@ pre { margin: 0; white-space: pre-wrap; font-size: 0.9375rem; }
 }
 .nav-heading { justify-content: space-between; margin-bottom: 1.25rem; }
 .nav-drawer nav { display: grid; gap: 0.25rem; }
-.nav-drawer nav a { padding: 0.7rem 0.85rem; border-radius: var(--ui-radius); text-decoration: none; }
+.nav-heading button { min-width: 44px; min-height: 44px; }
+.nav-drawer nav a { display: flex; align-items: center; min-height: 44px; padding: 0.7rem 0.85rem; border-radius: var(--ui-radius); text-decoration: none; }
 .nav-drawer nav a:hover { text-decoration: underline; }
 .nav-drawer nav a[aria-current] { background: var(--ui-muted); font-weight: 650; }
 .contact-filters { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; padding: 1rem; }
@@ -278,4 +306,8 @@ pre { margin: 0; white-space: pre-wrap; font-size: 0.9375rem; }
 .contact-name { font-weight: 650; }
 @media (max-width: 600px) {
   .contact-filters { grid-template-columns: 1fr; }
+}
+@media (max-width: 750px) {
+  :root { --header-padding: 0.5rem; }
+  .site-bar { gap: 0.75rem; }
 }

@@ -1,7 +1,7 @@
 .receipt-toolbar {
   position: sticky;
   z-index: 1;
-  top: env(safe-area-inset-top);
+  top: var(--header-height);
   display: flex;
   flex-wrap: wrap;
   justify-content: space-between;

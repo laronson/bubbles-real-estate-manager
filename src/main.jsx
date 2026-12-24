@@ -422,10 +422,33 @@ const pathname = window.location.pathname.replace(/\/$/, '') || '/'
 const pages = { '/': <SearchPage />, '/contacts': <ContactsPage />, '/receipts': <ReceiptsPage />, '/record': <RecordPage /> }
 const page = pages[pathname] ?? pages['/']
 
+function goBack() {
+  const previous = document.referrer ? new URL(document.referrer) : null
+  // Firebase's sign-in page is on this domain too, and going back to it would restart sign-in.
+  const inApp = previous?.origin === window.location.origin && !previous.pathname.startsWith('/__/')
+  if (inApp && window.history.length > 1) window.history.back()
+  else window.location.assign('/')
+}
+
+function HeaderActions() {
+  return (
+    <div className="header-actions">
+      {page !== pages['/'] && (
+        <button type="button" className="header-button" aria-label="Back" onClick={goBack}>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>
+        </button>
+      )}
+      <button type="button" className="header-button" aria-label="Refresh" onClick={() => window.location.reload()}>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12a7 7 0 1 1-2.05-4.95L19 9.1M19 4.5v4.6h-4.6" /></svg>
+      </button>
+    </div>
+  )
+}
+
 function Navigation() {
   return (
     <Drawer side="left" preventEdgeSwipe>
-      <DrawerTrigger className="nav-trigger" aria-label="Open navigation">
+      <DrawerTrigger className="header-button nav-trigger" aria-label="Open navigation">
         <span aria-hidden="true"><i /><i /><i /></span>
       </DrawerTrigger>
       <DrawerBackdrop />
@@ -449,7 +472,8 @@ createRoot(document.getElementById('root')).render(
     <header>
       <div className="shell site-bar">
         <Navigation />
-        <Button className="brand" render={<a href="/" />}><Mark />Property Inventory</Button>
+        <Button className="brand" render={<a href="/" />}><Mark /><span>Property Inventory</span></Button>
+        <HeaderActions />
       </div>
     </header>
     <main className="shell">
