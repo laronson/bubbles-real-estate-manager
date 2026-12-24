@@ -58,7 +58,7 @@ function ScrollableRows({ as: List, label, className = '', visibleRowLimit = 5, 
   return (
     <ScrollArea className="row-scroll-area" type="auto">
       <ScrollAreaViewport ref={viewportRef} className={canScroll ? 'scrollable-rows' : undefined}
-        role={canScroll ? 'region' : undefined} aria-label={canScroll ? label : undefined}
+        role={canScroll ? 'region' : 'group'} aria-label={label}
         tabIndex={canScroll ? 0 : undefined}>
         <ScrollAreaContent ref={listRef} render={<List />} className={className}>
           {children}
